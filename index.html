@@ -107,6 +107,7 @@
   #onlineToggleBtn, #onlinePanel button { padding: 4px 9px; color: #9fe8ff; background: #101a34; border: 1px solid rgba(120,210,255,.5); border-radius: 4px; cursor: pointer; font: inherit; }
   #onlinePanel { margin-top: 5px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
   #onlinePanel[hidden] { display: none; }
+  #playerNameInput { width: 100px; padding: 4px 6px; color: #fff; background: #101a34; border: 1px solid rgba(120,210,255,.4); border-radius: 4px; }
   #roomCodeInput { width: 110px; padding: 4px 6px; color: #fff; background: #101a34; border: 1px solid rgba(120,210,255,.4); border-radius: 4px; text-transform: uppercase; }
   #onlineStatus { min-width: 110px; color: #9fe8ff; }
 </style>
@@ -177,6 +178,7 @@
 <div id="onlineLobby">
   <button id="onlineToggleBtn" type="button">🌐 オンライン対戦</button>
   <div id="onlinePanel" hidden>
+    <input id="playerNameInput" type="text" maxlength="12" placeholder="あなたの名前" autocomplete="nickname">
     <button id="createRoomBtn" type="button">ルームを作る</button>
     <input id="roomCodeInput" type="text" maxlength="8" placeholder="ルームコード" autocomplete="off">
     <button id="joinRoomBtn" type="button">参加</button>
@@ -268,6 +270,8 @@ let pendingTurnTimeout = null;
 let swordSlash = null;
 let onlineMode = false, onlineRole = null, onlineRoomCode = '', onlineChannel = null;
 let onlineSnapshotTimer = null, onlineSnapshotSeq = 0, lastOnlineSnapshotSeq = -1;
+let onlineLocalName = 'プレイヤー', onlineHostName = 'プレイヤー', onlineGuestName = '対戦相手';
+let remoteMoveTimer = null, remoteMoveDirection = 0;
 let onlineClientId = Math.random().toString(36).slice(2);
 let terrainSyncDirty = false;
 let gameOverWinner = null, gameOverReason = '';
@@ -578,8 +582,12 @@ function updateHUD() {
   document.getElementById('enemyHpNum').textContent  = otherHP;
   document.getElementById('playerHpBar').style.width = (ownHP / MAX_HP * 100) + '%';
   document.getElementById('enemyHpBar').style.width  = (otherHP / MAX_HP * 100) + '%';
-  document.getElementById('selfHudLabel').textContent = guest ? '🛡 自分（敵側）' : '🛡 自分';
-  document.getElementById('opponentHudLabel').textContent = guest ? '👾 相手' : '👾 敵';
+  document.getElementById('selfHudLabel').textContent = onlineMode
+    ? `🛡 ${guest ? onlineGuestName : onlineHostName}`
+    : '🛡 自分';
+  document.getElementById('opponentHudLabel').textContent = onlineMode
+    ? `👤 ${guest ? onlineHostName : onlineGuestName}`
+    : '👾 敵';
   const badge = document.getElementById('turnBadge');
   if (gameOver) {
     badge.textContent = '--- 終了 ---'; badge.className = '';
@@ -673,6 +681,7 @@ function onlineSnapshot() {
     playerX, playerFY, enemyX, enemyFY, playerFacing,
     playerFVY, enemyFVY, playerFalling, enemyFalling, playerFallRot, enemyFallRot,
     moveTimeRemaining, enemyMoveTimeRemaining, playerItemsUsed, enemyItemsUsed,
+    onlineHostName, onlineGuestName,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
     protractorSide, protractorUntil,
     shellType: document.getElementById('shellType').value,
@@ -697,7 +706,8 @@ function applyOnlineState(state) {
   lastOnlineSnapshotSeq = state.seq;
   playerHP = state.playerHP; enemyHP = state.enemyHP;
   playerAngle = state.playerAngle; enemyAngle = state.enemyAngle;
-  playerPower = state.playerPower; enemyPower = state.enemyPower;
+  playerPower = state.playerPower;
+  if (!charging) enemyPower = state.enemyPower;
   playerX = state.playerX; playerFY = state.playerFY; enemyX = state.enemyX; enemyFY = state.enemyFY;
   playerFacing = state.playerFacing;
   playerFVY = state.playerFVY; enemyFVY = state.enemyFVY;
@@ -705,6 +715,8 @@ function applyOnlineState(state) {
   playerFallRot = state.playerFallRot; enemyFallRot = state.enemyFallRot;
   moveTimeRemaining = state.moveTimeRemaining; enemyMoveTimeRemaining = state.enemyMoveTimeRemaining;
   playerItemsUsed = state.playerItemsUsed; enemyItemsUsed = state.enemyItemsUsed;
+  onlineHostName = state.onlineHostName || 'プレイヤー';
+  onlineGuestName = state.onlineGuestName || '対戦相手';
   jumpShotArmed = state.jumpShotArmed;
   playerCharacter = state.playerCharacter; enemyTankColor = state.enemyTankColor;
   protractorSide = state.protractorSide; protractorUntil = state.protractorUntil;
@@ -754,7 +766,11 @@ function moveEnemyManually(dx) {
 
 function applyRemoteAction(action) {
   if (!onlineMode || onlineRole !== 'host' || !action) return;
-  if (action.type === 'hello') { sendOnlineState(); return; }
+  if (action.type === 'hello') {
+    onlineGuestName = String(action.name || '対戦相手').trim().slice(0, 12) || '対戦相手';
+    sendOnlineState();
+    return;
+  }
   if (gameOver || turnTransitioning || turn !== 'enemy' || firing) return;
   if (action.type === 'move') {
     moveEnemyManually(action.dx);
@@ -787,6 +803,10 @@ async function startOnlineRoom(role, code) {
   onlineMode = true;
   onlineRole = role;
   onlineRoomCode = code;
+  const enteredName = document.getElementById('playerNameInput').value.trim().slice(0, 12) || 'プレイヤー';
+  onlineLocalName = enteredName;
+  if (role === 'host') onlineHostName = onlineLocalName;
+  else onlineGuestName = onlineLocalName;
   onlineSnapshotSeq = 0;
   lastOnlineSnapshotSeq = -1;
   resetGame();
@@ -814,8 +834,8 @@ async function startOnlineRoom(role, code) {
           onlineSnapshotTimer = setInterval(sendOnlineState, 120);
           sendOnlineState();
         } else {
-          setOnlineStatus(`ルーム ${code} に接続`);
-          onlineChannel.send({ type: 'broadcast', event: 'action', payload: { type: 'hello' } });
+          setOnlineStatus(`ルーム ${code} に接続。相手を待っています`);
+          onlineChannel.send({ type: 'broadcast', event: 'action', payload: { type: 'hello', name: onlineLocalName } });
         }
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         setOnlineStatus('接続に失敗しました');
@@ -844,6 +864,22 @@ function sendRemoteAction(action) {
     .catch(error => setOnlineStatus('送信エラー: ' + error.message));
 }
 
+function stopRemoteMove() {
+  clearInterval(remoteMoveTimer);
+  remoteMoveTimer = null;
+  remoteMoveDirection = 0;
+}
+
+function startRemoteMove(direction) {
+  if (!isOnlineGuest() || !isLocalTurn() || gameOver || firing || turnTransitioning || enemyFalling) return;
+  if (remoteMoveDirection === direction && remoteMoveTimer) return;
+  stopRemoteMove();
+  remoteMoveDirection = direction;
+  const sendStep = () => sendRemoteAction({ type: 'move', dx: direction * 6 });
+  sendStep();
+  remoteMoveTimer = setInterval(sendStep, 60);
+}
+
 document.addEventListener('keydown', e => {
   if (e.target instanceof HTMLSelectElement) return;
   if (gameOver || firing || !isLocalTurn()) return;
@@ -857,8 +893,8 @@ document.addEventListener('keydown', e => {
       if (guest) sendRemoteAction({ type: 'aim', delta: 2 });
       else { playerAngle = Math.min(30, playerAngle + 2); showProtractor('player'); updateHUD(); }
       e.preventDefault(); break;
-    case 'a': case 'A': if (guest) sendRemoteAction({ type: 'move', dx: -3 }); else movePlayer(-3); e.preventDefault(); break;
-    case 'd': case 'D': if (guest) sendRemoteAction({ type: 'move', dx: 3 }); else movePlayer(3); e.preventDefault(); break;
+    case 'a': case 'A': if (guest) startRemoteMove(-1); else movePlayer(-3); e.preventDefault(); break;
+    case 'd': case 'D': if (guest) startRemoteMove(1); else movePlayer(3); e.preventDefault(); break;
     case ' ':
       e.preventDefault();
       if (!charging && !localTankFalling()) { charging = true; chargeStart = Date.now(); }
@@ -867,6 +903,7 @@ document.addEventListener('keydown', e => {
 });
 
 document.addEventListener('keyup', e => {
+  if (isOnlineGuest() && (e.key === 'a' || e.key === 'A' || e.key === 'd' || e.key === 'D')) stopRemoteMove();
   if (e.key === ' ' && charging && !firing && !gameOver && isLocalTurn()) {
     e.preventDefault();
     const power = Math.min(100, Math.max(10, Math.round((Date.now() - chargeStart) / 20)));
@@ -884,6 +921,7 @@ document.addEventListener('keyup', e => {
     firePlayer();
   }
 });
+window.addEventListener('blur', stopRemoteMove);
 
 // ============================
 // 発射
@@ -1608,7 +1646,10 @@ function drawTank(x, isPlayer) {
 
   ctx.fillStyle = isPlayer?'#88ddff':'#ff9977';
   ctx.font='bold 11px Segoe UI'; ctx.textAlign='center';
-  ctx.fillText(isPlayer?'PLAYER':'ENEMY', x, gy-(isBunny?94:56));
+  const tankLabel = onlineMode
+    ? (isPlayer ? onlineHostName : onlineGuestName)
+    : (isPlayer ? 'PLAYER' : 'ENEMY');
+  ctx.fillText(tankLabel, x, gy-(isBunny?94:56), 100);
 }
 
 // ============================
@@ -1665,7 +1706,9 @@ function drawAIThinking() {
 function drawPowerBar() {
   const bar = document.getElementById('powerGaugeBar');
   if (!bar) return;
-  const shownPower = localPower();
+  const shownPower = charging
+    ? Math.min(100, Math.max(10, Math.round((Date.now() - chargeStart) / 20)))
+    : localPower();
   bar.style.height = shownPower + '%';
   bar.style.width = '100%';
   if (shownPower > 80) { bar.style.background='linear-gradient(0deg,#ff4400,#ff0000)'; bar.style.boxShadow='0 0 14px rgba(255,60,0,0.7)'; }
