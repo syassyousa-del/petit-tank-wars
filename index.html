@@ -82,6 +82,7 @@
   #setupOptions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; }
   #setupOptions label { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #aab7ce; font-size: 12px; }
   #setupCard #playerSelectBtn, #setupCard #enemySelectBtn { min-width: 94px; padding: 6px 10px; color: #ffd700; background: #101a34; border: 1px solid rgba(255,215,0,.45); border-radius: 5px; cursor: pointer; font: inherit; }
+  #setupCard #mapSelectBtn { min-width: 116px; padding: 6px 10px; color: #9fe8ff; background: #101a34; border: 1px solid rgba(120,210,255,.45); border-radius: 5px; cursor: pointer; font: inherit; }
   #setupMapSize { width: min(300px, 72vw); accent-color: #ffd700; }
   #setupMapValue { color: #ffd700; font-weight: 700; }
   #setupStatus { min-height: 18px; color: #9fe8ff; font-size: 12px; }
@@ -136,6 +137,7 @@
       <div id="setupOptions">
         <label>プレイヤー<button id="playerSelectBtn" type="button">🐰 うさぎ</button></label>
         <label>敵タンク<button id="enemySelectBtn" type="button">🔵 青</button></label>
+        <label>MAP<button id="mapSelectBtn" type="button">🌳 丸太</button></label>
         <label id="difficultyPicker">CPU難易度<button id="difficultyBtn" type="button">🟠 ノーマル</button></label>
       </div>
       <label for="setupMapSize">MAPの大きさ <span id="setupMapValue">50%</span></label>
@@ -321,6 +323,7 @@ terrainCanvas.height = H;
 const terrainCtx = terrainCanvas.getContext('2d', { willReadFrequently: true });
 let terrainMask = new Uint8Array(W * H);
 let terrainScale = 0.5;
+let mapType = 'log';
 
 // ============================
 // 地形・シーン生成（PNGの形状をそのまま2D地面に反映）
@@ -428,24 +431,29 @@ function buildTerrainFromImage() {
 
 function buildFallbackFloatingTerrain() {
   terrainCtx.clearRect(0, 0, W, H);
+  const scale = terrainScale / 0.5;
   const islands = [
     { cx: 140, cy: 295, rx: 105, ry: 42 },
     { cx: 400, cy: 245, rx: 92,  ry: 36 },
     { cx: 660, cy: 295, rx: 105, ry: 42 }
   ];
   islands.forEach((isl, idx) => {
+    const cx = W / 2 + (isl.cx - W / 2) * scale;
+    const cy = H / 2 + (isl.cy - H / 2) * scale;
+    const rx = isl.rx * scale;
+    const ry = isl.ry * scale;
     terrainCtx.save();
     terrainCtx.beginPath();
     for (let i = 0; i <= 40; i++) {
       const th = (i / 40) * Math.PI * 2;
       const sin = Math.sin(th), cos = Math.cos(th);
-      const px = isl.cx + cos * isl.rx;
-      const py = isl.cy + sin * isl.ry * (sin < 0 ? 0.58 : 1.08) + Math.sin(th * 4 + idx) * 3;
+      const px = cx + cos * rx;
+      const py = cy + sin * ry * (sin < 0 ? 0.58 : 1.08) + Math.sin(th * 4 + idx) * 3 * scale;
       if (i === 0) terrainCtx.moveTo(px, py);
       else terrainCtx.lineTo(px, py);
     }
     terrainCtx.closePath();
-    const g = terrainCtx.createLinearGradient(isl.cx, isl.cy - isl.ry, isl.cx, isl.cy + isl.ry);
+    const g = terrainCtx.createLinearGradient(cx, cy - ry, cx, cy + ry);
     g.addColorStop(0, '#58a828');
     g.addColorStop(0.35, '#3f7d1c');
     g.addColorStop(0.6, '#6b4728');
@@ -458,6 +466,10 @@ function buildFallbackFloatingTerrain() {
 }
 
 function buildTerrain() {
+  if (mapType === 'islands') {
+    buildFallbackFloatingTerrain();
+    return;
+  }
   if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth > 0) {
     try {
       buildTerrainFromImage();
@@ -736,6 +748,7 @@ function updateOnlineControls() {
   document.getElementById('restartBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('playerSelectBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('enemySelectBtn').disabled = onlineMode && onlineRole !== 'host';
+  document.getElementById('mapSelectBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('onlineToggleBtn').textContent = onlineMode ? `🌐 ルーム ${onlineRoomCode}` : '🌐 オンライン対戦';
   updateSetupUI();
 }
@@ -776,6 +789,7 @@ function updateSetupUI() {
     readyButton.disabled = onlineLocalReady || !onlineGuestConnected;
     readyButton.textContent = onlineLocalReady ? '✓ 準備完了' : '準備完了';
   }
+  document.getElementById('mapSelectBtn').textContent = mapType === 'islands' ? '🏝 浮島' : '🌳 丸太';
 }
 
 function onlineSnapshot() {
@@ -788,7 +802,7 @@ function onlineSnapshot() {
     impactSerial,
     swordSoundSerial,
     onlineHostName, onlineGuestName,
-    gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale, aiDifficulty,
+    gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale, mapType, aiDifficulty,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
     protractorSide, protractorUntil,
     shellType: document.getElementById('shellType').value,
@@ -840,6 +854,8 @@ function applyOnlineState(state) {
   onlineGuestReady = !!state.onlineGuestReady;
   onlineGuestConnected = !!state.onlineGuestConnected;
   terrainScale = Number.isFinite(state.terrainScale) ? state.terrainScale : terrainScale;
+  mapType = state.mapType === 'islands' ? 'islands' : 'log';
+  document.getElementById('mapSelectBtn').textContent = mapType === 'islands' ? '🏝 浮島' : '🌳 丸太';
   aiDifficulty = ['easy', 'strong'].includes(state.aiDifficulty) ? state.aiDifficulty : 'normal';
   document.getElementById('difficultyBtn').textContent = difficultyLabel(aiDifficulty);
   document.getElementById('setupMapSize').value = Math.round(terrainScale * 100);
@@ -2033,6 +2049,13 @@ document.getElementById('enemySelectBtn').addEventListener('click', event => {
   event.currentTarget.textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
   markSetupChanged();
 });
+document.getElementById('mapSelectBtn').addEventListener('click', () => {
+  if (isOnlineGuest() || gameStarted) return;
+  mapType = mapType === 'log' ? 'islands' : 'log';
+  resetGame();
+  markSetupChanged();
+  updateSetupUI();
+});
 document.getElementById('difficultyBtn').addEventListener('click', event => {
   if (onlineMode) return;
   aiDifficulty = aiDifficulty === 'normal' ? 'easy' : aiDifficulty === 'easy' ? 'strong' : 'normal';
@@ -2043,8 +2066,8 @@ document.getElementById('setupMapSize').addEventListener('input', event => {
 });
 document.getElementById('setupMapSize').addEventListener('change', event => {
   terrainScale = Number(event.target.value) / 100;
-  markSetupChanged();
   if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth) resetGame();
+  markSetupChanged();
 });
 document.getElementById('mapFileInput').addEventListener('change', event => {
   const file = event.target.files && event.target.files[0];
@@ -2053,8 +2076,10 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
   const objectUrl = URL.createObjectURL(file);
   nextTerrain.onload = () => {
     IMG_TERRAIN = nextTerrain;
-    markSetupChanged();
+    mapType = 'log';
+    updateSetupUI();
     resetGame();
+    markSetupChanged();
     URL.revokeObjectURL(objectUrl);
     event.target.value = '';
   };
@@ -2072,9 +2097,11 @@ window.addEventListener('storage', event => {
   nextTerrain.onload = () => {
     const wasStarted = gameStarted;
     IMG_TERRAIN = nextTerrain;
+    mapType = 'log';
     resetGame();
     gameStarted = wasStarted;
     updateSetupUI();
+    markSetupChanged();
     if (onlineMode && onlineRole === 'host') sendOnlineState();
   };
   nextTerrain.src = event.newValue || 'images/terrain_log.png?t=' + Date.now();
