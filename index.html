@@ -98,7 +98,7 @@
   #restartBtn:active { transform: translateY(0); }
   #mapLoadBtn { padding: 3px 10px; color: #ffd700; background: rgba(255,215,0,0.08); border: 1px solid rgba(255,215,0,0.4); border-radius: 4px; cursor: pointer; font: inherit; }
   #mapLoadBtn:hover { background: rgba(255,215,0,0.18); }
-  #itemBar { margin: 4px auto 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; color: #7a8aaa; }
+  #itemBar { position: absolute; z-index: 6; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: #7a8aaa; pointer-events: auto; }
   .item-btn { padding: 4px 8px; color: #d9e5ff; background: rgba(16,26,52,0.9); border: 1px solid rgba(120,160,220,0.45); border-radius: 4px; cursor: pointer; font: inherit; }
   .item-btn:hover:not(:disabled) { background: #1b2b50; }
   .item-btn.active { color: #ffd700; border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.35); }
@@ -129,6 +129,7 @@
     <label id="playerPicker">プレイヤー<button id="playerSelectBtn" type="button">🐰 うさぎ</button></label>
     <label id="enemyPicker">敵タンク<button id="enemySelectBtn" type="button">🔵 青</button></label>
   </div>
+  <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="kanekaneItemBtn" type="button" title="近距離（56px以内）で使用">🗡️ カネカネ金庫</button></div>
 </div>
 
 <div id="hud">
@@ -165,7 +166,6 @@
 
 <div id="controls">
   <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
-  <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="kanekaneItemBtn" type="button" title="近距離（56px以内）で使用">🗡️ カネカネ金庫</button></div>
   <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">1.0秒</span></div>
 </div>
 </div>
