@@ -714,14 +714,6 @@ function doAI() {
     }
 
     const initialDistance = Math.abs(enemyX - playerX);
-    if (initialDistance > 455) {
-      pullPlayerTowardEnemy();
-      aiThinking = false;
-      updateHUD();
-      endShot(null);
-      return;
-    }
-
     const useBike = initialDistance > 275 && Math.max(
       getEnemySafeMoveDistance(-1, 180), getEnemySafeMoveDistance(1, 180)
     ) > 95;
@@ -730,55 +722,92 @@ function doAI() {
       pendingTurnTimeout = setTimeout(() => {
         pendingTurnTimeout = null;
         if (gameOver || enemyFalling) { aiThinking = false; return; }
-        const dist  = Math.abs(enemyX - playerX);
-        const power = Math.min(100, Math.max(20, dist * 0.13 + (Math.random() * 22 - 11)));
-        const angle = Math.min(80,  Math.max(20, 30 + Math.random() * 45));
-        enemyAngle  = angle;
-        const jumpShell = dist > 175 && isEnemyShotBlocked(angle, power);
-        fireEnemy(angle, power, jumpShell ? 'jump' : null);
-        aiThinking = false;
+        const aim = findEnemyAim();
+        animateEnemyAim(aim.angle, () => {
+          fireEnemy(aim.angle, aim.power, aim.item);
+          aiThinking = false;
+        });
       }, 350);
     });
   }, 500);
 }
 
-function isEnemyShotBlocked(angle, power) {
+function findEnemyAim() {
   const slope = getTerrainSlope(enemyX, enemyFY);
-  const rad = -(Math.PI - angle * Math.PI / 180) + slope;
-  let x = enemyX + Math.cos(rad) * 36;
-  let y = enemyFY - 26 + Math.sin(rad) * 36;
-  let vx = Math.cos(rad) * power * 0.156;
-  let vy = Math.sin(rad) * power * 0.156;
-  for (let frame = 0; frame < 150; frame++) {
-    vx += wind;
-    vy += PROJECTILE_GRAVITY;
-    x += vx;
-    y += vy;
-    if (x <= playerX + 20) return false;
-    if (isSolid(x, y)) return true;
-    if (y > H || x < -20) return false;
+  const targetY = playerFY - 20;
+  let bestClear = null;
+  let bestBlocked = null;
+  let bestDirect = null;
+
+  for (let angle = 4; angle <= 80; angle += 2) {
+    const rad = -(Math.PI - angle * Math.PI / 180) + slope;
+    for (let power = 20; power <= 100; power += 4) {
+      let x = enemyX + Math.cos(rad) * 36;
+      let y = enemyFY - 26 + Math.sin(rad) * 36;
+      let vx = Math.cos(rad) * power * 0.156;
+      let vy = Math.sin(rad) * power * 0.156;
+      let blocked = false;
+      let crossingError = null;
+      let directHit = false;
+
+      for (let frame = 0; frame < 150; frame++) {
+        vx += wind;
+        vy += PROJECTILE_GRAVITY;
+        for (let sub = 0; sub < 4; sub++) {
+          x += vx / 4;
+          y += vy / 4;
+          if (isInsideTankCore(x, y, playerX, playerFY)) {
+            directHit = true;
+            break;
+          }
+          if (isSolid(x, y)) blocked = true;
+          if (x <= playerX - 20) {
+            crossingError = Math.abs(y - targetY);
+            break;
+          }
+        }
+        if (directHit || crossingError !== null || y > H + 20 || x < -20) break;
+      }
+
+      const candidate = { angle, power, error: crossingError === null ? 200 : crossingError, item: blocked ? 'jump' : null };
+      if (directHit && !blocked) {
+        const score = power + Math.abs(angle - enemyAngle) * 0.05;
+        if (!bestDirect || score < bestDirect.score) bestDirect = { ...candidate, score, item: null };
+      } else if (crossingError !== null) {
+        const score = crossingError + power * 0.015;
+        if (blocked) {
+          if (!bestBlocked || score < bestBlocked.score) bestBlocked = { ...candidate, score, item: 'jump' };
+        } else if (!bestClear || score < bestClear.score) {
+          bestClear = { ...candidate, score, item: null };
+        }
+      }
+    }
   }
-  return false;
+
+  if (bestDirect) return bestDirect;
+  if (bestBlocked && (!bestClear || bestBlocked.score + 8 < bestClear.score)) return bestBlocked;
+  if (bestClear) return bestClear;
+  return { angle: 45, power: 70, item: null };
 }
 
-function pullPlayerTowardEnemy() {
-  const direction = Math.sign(playerX - enemyX) || -1;
-  const targetX = Math.max(28, Math.min(W - 28, enemyX + direction * 72));
-  if (Math.abs(targetX - enemyX) < 52) return;
-  let groundY = findGroundBelow(targetX, 0);
-  let landingX = targetX;
-  if (groundY === null) {
-    const safePoint = findSpawnPoint(targetX);
-    landingX = safePoint.x;
-    groundY = safePoint.y;
-    if (Math.abs(landingX - enemyX) < 52) return;
-  }
-  playerX = landingX;
-  playerFY = groundY;
-  playerFVY = 0;
-  playerFalling = false;
-  playerFallRot = 0;
-  playerFacing = Math.sign(enemyX - playerX) || playerFacing;
+function animateEnemyAim(targetAngle, onComplete) {
+  const startAngle = enemyAngle;
+  const delta = targetAngle - startAngle;
+  const duration = Math.max(180, Math.min(520, Math.abs(delta) * 9));
+  const startedAt = performance.now();
+  const step = () => {
+    if (gameOver || turn !== 'enemy') return;
+    const progress = Math.min(1, (performance.now() - startedAt) / duration);
+    const eased = progress * progress * (3 - 2 * progress);
+    enemyAngle = startAngle + delta * eased;
+    if (progress >= 1) {
+      enemyAngle = targetAngle;
+      onComplete();
+    } else {
+      pendingTurnTimeout = setTimeout(step, 20);
+    }
+  };
+  step();
 }
 
 // ============================
