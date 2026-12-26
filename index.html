@@ -183,6 +183,7 @@ const IMG_TANK_ENEMY_BLUE = loadImg('images/tank_enemy_blue.png');
 const IMG_PLAYER_BUNNY_FRAMES = Array.from({length: 9}, (_, i) => loadImg(`images/player_bunny_frames/frame_${String(i).padStart(2, '0')}.png`));
 const SVG_BARREL_P    = loadImg('images/tank_barrel_player.png');
 const SVG_BARREL_E    = loadImg('images/barrel_enemy.svg');
+const IMG_BARREL_ENEMY_BLUE = loadImg('images/tank_barrel_enemy_blue.png');
 const IMG_PROJECTILE_HE = loadImg('images/projectile_he.png');
 const IMG_PROJECTILE_AP = loadImg('images/projectile_ap.png');
 const SVG_CLOUD       = loadImg('images/cloud.svg');
@@ -921,7 +922,7 @@ function drawTank(x, isPlayer) {
   const fallRot = isPlayer ? playerFallRot : enemyFallRot;
   const slope   = falling ? fallRot : getTerrainSlope(x, gy);
   const bodyImg = isPlayer ? SVG_TANK_PLAYER : enemyTankColor === 'blue' ? IMG_TANK_ENEMY_BLUE : SVG_TANK_ENEMY;
-  const barrelImg = isPlayer ? SVG_BARREL_P    : SVG_BARREL_E;
+  const barrelImg = isPlayer ? SVG_BARREL_P : enemyTankColor === 'blue' ? IMG_BARREL_ENEMY_BLUE : SVG_BARREL_E;
   const hp        = isPlayer ? playerHP        : enemyHP;
 
   let bunnyImage = null;
@@ -968,9 +969,14 @@ function drawTank(x, isPlayer) {
       ctx.drawImage(barrelImg, 0,-5.5, 24,11);
     } else {
       ctx.translate(x, gy - 26);
-      ctx.rotate(slope + angle);
-      if (enemyTankColor === 'blue') ctx.filter = 'hue-rotate(165deg) saturate(1.2)';
-      ctx.drawImage(barrelImg, 0,-7, 36,14);
+      if (enemyTankColor === 'blue') {
+        // This barrel artwork points left, so its base sits at the turret anchor on the right.
+        ctx.rotate(slope + enemyAngle * Math.PI / 180);
+        ctx.drawImage(barrelImg, -36,-8, 36,16);
+      } else {
+        ctx.rotate(slope + angle);
+        ctx.drawImage(barrelImg, 0,-7, 36,14);
+      }
     }
     ctx.restore();
   }
@@ -1137,7 +1143,7 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
   nextTerrain.src = objectUrl;
 });
 
-const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, ...IMG_PLAYER_BUNNY_FRAMES, SVG_BARREL_P, SVG_BARREL_E, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
+const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, ...IMG_PLAYER_BUNNY_FRAMES, SVG_BARREL_P, SVG_BARREL_E, IMG_BARREL_ENEMY_BLUE, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
 let loaded = 0;
 function onImgLoad() { if (++loaded >= allImages.length) { resetGame(); gameLoop(); } }
 allImages.forEach(img => {
