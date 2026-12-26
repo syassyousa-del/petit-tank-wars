@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>プチタンウォーズ - シングルプレイ</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: radial-gradient(ellipse at top, #0d1b4b 0%, #050a1a 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', 'Meiryo', sans-serif;
+    color: #fff;
+    user-select: none;
+  }
+  #gameTitle {
+    font-size: 32px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #ffd700, #ff8c00, #ffd700);
+    background-size: 200%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 3s infinite linear;
+    margin-bottom: 12px;
+    letter-spacing: 4px;
+  }
+  @keyframes shimmer { from{background-position:0%} to{background-position:200%} }
+  #gameContainer {
+    position: relative;
+    width: min(96vw, 1200px);
+    aspect-ratio: 800 / 420;
+    border: 3px solid rgba(255,215,0,0.6);
+    border-radius: 6px;
+    box-shadow: 0 0 40px rgba(255,140,0,0.3), inset 0 0 60px rgba(0,0,0,0.3);
+    overflow: hidden;
+  }
+  #gameViewport { position: absolute; inset: 3px; overflow: hidden; background: #07142c; }
+  canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  #hud {
+    width: min(96vw, 1200px);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    align-items: center;
+    padding: 10px 20px;
+    background: linear-gradient(180deg, rgba(5,10,30,0.98) 0%, rgba(10,20,50,0.98) 100%);
+    border-top: 2px solid rgba(255,215,0,0.4);
+    gap: 10px;
+  }
+  .hud-block { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .hud-block.left  { align-items: flex-start; }
+  .hud-block.right { align-items: flex-end; }
+  .hud-label { font-size: 10px; color: #7a8aaa; text-transform: uppercase; letter-spacing: 2px; font-weight: 600; }
+  .hud-value { font-size: 22px; font-weight: 900; color: #ffd700; font-variant-numeric: tabular-nums; min-width: 60px; text-align: center; }
+  .hud-divider { width: 1px; height: 50px; background: rgba(255,215,0,0.2); }
+  .hp-row { display: flex; align-items: center; gap: 8px; }
+  .hp-bar-wrap { width: 130px; height: 14px; background: rgba(255,255,255,0.08); border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,0.15); }
+  .hp-bar { height: 100%; border-radius: 7px; transition: width 0.4s cubic-bezier(0.4,0,0.2,1); }
+  #playerHpBar { background: linear-gradient(90deg, #00cc44, #55ff88); }
+  #enemyHpBar  { background: linear-gradient(90deg, #cc1100, #ff5533); }
+  .hp-num { font-size: 15px; font-weight: 700; min-width: 30px; }
+  #playerHpNum { color: #55ff88; }
+  #enemyHpNum  { color: #ff5533; }
+  #turnBadge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: 1px; border: 2px solid; transition: all 0.3s; text-align: center; white-space: nowrap; }
+  #turnBadge.player { color: #44ff88; border-color: #44ff88; background: rgba(68,255,136,0.1); }
+  #turnBadge.enemy  { color: #ff6644; border-color: #ff6644; background: rgba(255,102,68,0.1); }
+  #controls { width: min(96vw, 1200px); margin-top: 8px; font-size: 11px; color: #556; text-align: center; line-height: 2; letter-spacing: 0.5px; }
+  #controls kbd { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 3px; padding: 1px 5px; color: #ffd700; font-size: 11px; font-family: inherit; }
+  #shellType, #enemySelectBtn { color: #ffd700; background: #101a34; border: 1px solid rgba(255,215,0,0.45); border-radius: 4px; padding: 3px 8px; min-width: 62px; font: inherit; cursor: pointer; }
+  #shellType:hover, #enemySelectBtn:hover { background: #1b2b50; }
+  #powerHud { position: absolute; z-index: 5; bottom: 10px; left: 10px; width: auto; max-height: calc(100% - 20px); display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
+  #mapScaleControl { margin-top: 2px; color: #7a8aaa; }
+  #moveTimeValue { color: #ffd700; }
+  #mapScale { width: 130px; vertical-align: middle; accent-color: #ffd700; }
+  #mapScaleValue { display: inline-block; width: 38px; color: #ffd700; text-align: left; }
+  #powerGauge {
+    flex: 0 0 auto; width: 72px; height: min(246px, calc(52.5vw - 20px), calc(100vh - 32px)); padding: 7px 6px; background: rgba(0,0,0,0.72);
+    border: 1px solid rgba(255,215,0,0.3); border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px;
+  }
+  #powerGaugeScale { height: min(200px, calc(52.5vw - 66px), calc(100vh - 78px)); display: flex; align-items: stretch; gap: 4px; }
+  #powerGaugeNumbers { display: flex; flex-direction: column; justify-content: space-between; color: #aab7ce; font-size: 8px; line-height: 1; padding: 1px 0; }
+  #shellPicker, #playerPicker, #enemyPicker { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #ffd700; font-size: 10px; pointer-events: auto; }
+  #powerGaugeLabel { font-size: 11px; color: #7a8aaa; text-transform: uppercase; letter-spacing: 2px; text-align: center; }
+  #powerGaugeTrack { position: relative; width: 24px; height: 100%; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.18); }
+  #powerGaugeBar { position: absolute; left: 0; bottom: 0; height: 50%; width: 100%; border-radius: 0; background: linear-gradient(0deg, #22ff66, #ffaa00); transition: height 0.05s linear, background 0.05s linear; box-shadow: 0 0 8px rgba(100,255,100,0.35); }
+  #powerGaugeTicks { position: absolute; inset: 0; pointer-events: none; background-image: repeating-linear-gradient(to top, rgba(255,215,0,0.8) 0 1px, transparent 1px 20px), repeating-linear-gradient(to top, rgba(255,255,255,0.3) 0 1px, transparent 1px 2px); }
+  #overlay { position: absolute; z-index: 4; inset: 3px; display: none; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,10,0.82); gap: 16px; backdrop-filter: blur(4px); }
+  #overlayMessage { font-size: 48px; font-weight: 900; color: #ffd700; text-shadow: 0 0 30px rgba(255,215,0,0.8); animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { from{transform:scale(1)} to{transform:scale(1.05)} }
+  #overlaySub { font-size: 18px; color: #ccc; }
+  #restartBtn { margin-top: 8px; padding: 12px 36px; background: linear-gradient(135deg, #ffd700, #ff8c00); color: #000; border: none; border-radius: 8px; cursor: pointer; font-size: 16px; font-weight: 900; letter-spacing: 2px; font-family: inherit; box-shadow: 0 4px 20px rgba(255,140,0,0.5); transition: transform 0.1s, box-shadow 0.1s; }
+  #restartBtn:hover { transform: translateY(-2px); }
+  #restartBtn:active { transform: translateY(0); }
+  #mapLoadBtn { padding: 3px 10px; color: #ffd700; background: rgba(255,215,0,0.08); border: 1px solid rgba(255,215,0,0.4); border-radius: 4px; cursor: pointer; font: inherit; }
+  #mapLoadBtn:hover { background: rgba(255,215,0,0.18); }
+</style>
+</head>
+<body>
+
+<div id="gameStage">
+<div id="gameTitle">🎯 プチタンウォーズ</div>
+
+<div id="gameContainer">
+  <div id="gameViewport"><canvas id="gameCanvas" width="800" height="420"></canvas></div>
+  <div id="overlay">
+    <div id="overlayMessage"></div>
+    <div id="overlaySub"></div>
+    <button id="restartBtn">▶ もう一度</button>
+  </div>
+  <div id="powerHud">
+    <div id="powerGauge">
+      <div id="powerGaugeLabel">💥 POWER</div>
+      <div id="powerGaugeScale">
+        <div id="powerGaugeNumbers"><span>100</span><span>0</span></div>
+        <div id="powerGaugeTrack"><div id="powerGaugeBar"></div><div id="powerGaugeTicks"></div></div>
+      </div>
+    </div>
+    <label id="shellPicker">弾種<button id="shellType" type="button" value="he">榴弾</button></label>
+    <label id="playerPicker">プレイヤー<button id="playerSelectBtn" type="button">🚜 タンク</button></label>
+    <label id="enemyPicker">敵タンク<button id="enemySelectBtn" type="button">🔴 赤</button></label>
+  </div>
+</div>
+
+<div id="hud">
+  <div class="hud-block left">
+    <div class="hud-label">🛡 自分</div>
+    <div class="hp-row">
+      <div class="hp-bar-wrap"><div class="hp-bar" id="playerHpBar" style="width:100%"></div></div>
+      <span class="hp-num" id="playerHpNum">100</span>
+    </div>
+  </div>
+  <div class="hud-divider"></div>
+  <div class="hud-block" style="flex-direction:row;gap:24px;">
+    <div class="hud-block">
+      <div class="hud-label">📐 角度</div>
+      <div class="hud-value" id="angleVal">0°</div>
+    </div>
+    <div class="hud-block">
+      <div id="turnBadge" class="player">あなたのターン</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">💪 力</div>
+      <div class="hud-value" id="powerVal">50</div>
+    </div>
+  </div>
+  <div class="hud-divider"></div>
+  <div class="hud-block right">
+    <div class="hud-label">👾 敵</div>
+    <div class="hp-row">
+      <span class="hp-num" id="enemyHpNum">100</span>
+      <div class="hp-bar-wrap"><div class="hp-bar" id="enemyHpBar" style="width:100%"></div></div>
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
+  <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="100"><span id="mapScaleValue">100%</span>　移動残り <span id="moveTimeValue">5.0秒</span></div>
+</div>
+</div>
+
+<script>
+(function() {
+'use strict';
+
+// ============================
+// 画像読み込み（外部ファイル）
+// ============================
+function loadImg(src) {
+  const img = new Image();
+  img.src = src;
+  return img;
+}
+
+const SVG_TANK_PLAYER = loadImg('images/tank_player.png');
+const SVG_TANK_ENEMY  = loadImg('images/tank_enemy.svg');
+const IMG_TANK_ENEMY_BLUE = loadImg('images/tank_enemy_blue.png');
+const IMG_PLAYER_BUNNY = loadImg('images/player_bunny.gif');
+const SVG_BARREL_P    = loadImg('images/tank_barrel_player.png');
+const SVG_BARREL_E    = loadImg('images/barrel_enemy.svg');
+const IMG_PROJECTILE_HE = loadImg('images/projectile_he.png');
+const IMG_PROJECTILE_AP = loadImg('images/projectile_ap.png');
+const SVG_CLOUD       = loadImg('images/cloud.svg');
+const SVG_MOON        = loadImg('images/moon.svg');
+let IMG_TERRAIN       = loadImg('images/terrain.png?t=' + Date.now());
+const IMG_TEXTURE     = loadImg('images/terrain_texture.png');
+let terrainIsLegacyMask = false;
+
+// ============================
+// キャンバス・定数
+// ============================
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const MAX_HP    = 200;
+const GRAVITY   = 0.26;
+const PROJECTILE_GRAVITY = 0.13;
+const TERRAIN_N = 220;
+
+// ============================
+// ゲーム状態（2D浮島ピクセル地形対応）
+// ============================
+let playerHP, enemyHP, playerAngle, playerPower, playerX, enemyX;
+let playerFacing = 1;
+let playerCharacter = 'tank';
+let enemyTankColor = 'red';
+let cameraFocusX = W / 2, cameraFocusY = H / 2, cameraHoldUntil = 0;
+let moveTimeRemaining = 5;
+const MOVE_SPEED_PX_PER_SECOND = 90;
+let playerFY = 0, enemyFY = 0;
+let playerFVY = 0, enemyFVY = 0;
+let playerFalling = false, enemyFalling = false;
+let playerFallRot = 0, enemyFallRot = 0;
+let turn, firing, projectile, explosions, gameOver, aiThinking;
+let wind, stars, clouds;
+let enemyAngle = 45;
+let aiDots = 0, aiDotTick = 0;
+let charging = false, chargeStart = 0;
+let pendingTurnTimeout = null;
+
+// 2D地形Canvas & 衝突判定マスク（1=地面, 0=空/落下エリア）
+const terrainCanvas = document.createElement('canvas');
+terrainCanvas.width = W;
+terrainCanvas.height = H;
+const terrainCtx = terrainCanvas.getContext('2d', { willReadFrequently: true });
+let terrainMask = new Uint8Array(W * H);
+let terrainScale = 1;
+
+// ============================
+// 地形・シーン生成（PNGの形状をそのまま2D地面に反映）
+// ============================
+function updateTerrainMaskRect(minX, minY, maxX, maxY) {
+  const x0 = Math.max(0, Math.floor(minX));
+  const y0 = Math.max(0, Math.floor(minY));
+  const x1 = Math.min(W - 1, Math.ceil(maxX));
+  const y1 = Math.min(H - 1, Math.ceil(maxY));
+  const rw = x1 - x0 + 1;
+  const rh = y1 - y0 + 1;
+  if (rw <= 0 || rh <= 0) return;
+
+  const data = terrainCtx.getImageData(x0, y0, rw, rh).data;
+  for (let py = 0; py < rh; py++) {
+    const row = (y0 + py) * W;
+    for (let px = 0; px < rw; px++) {
+      terrainMask[row + x0 + px] = data[(py * rw + px) * 4 + 3] > 30 ? 1 : 0;
+    }
+  }
+}
+
+function buildTerrainFromImage() {
+  const offscreen = document.createElement('canvas');
+  offscreen.width = W;
+  offscreen.height = H;
+  const octx = offscreen.getContext('2d');
+  octx.clearRect(0, 0, W, H);
+  const mapWidth = W * terrainScale;
+  const mapHeight = H * terrainScale;
+  const mapX = (W - mapWidth) / 2;
+  const mapY = (H - mapHeight) / 2;
+  octx.drawImage(IMG_TERRAIN, mapX, mapY, mapWidth, mapHeight);
+  const srcImg = octx.getImageData(0, 0, W, H);
+  const data = srcImg.data;
+
+  // 透過背景があるかを全体からサンプル判定（新版透過PNGか、旧黒白マスクか）
+  let hasTransparency = false;
+  for (let y = 0; y < H; y += 6) {
+    for (let x = 0; x < W; x += 10) {
+      if (data[(y * W + x) * 4 + 3] < 200) {
+        hasTransparency = true;
+        break;
+      }
+    }
+    if (hasTransparency) break;
+  }
+  terrainIsLegacyMask = !hasTransparency;
+
+  terrainCtx.clearRect(0, 0, W, H);
+
+  if (hasTransparency) {
+    // 透過PNGの形状・色をそのまま1:1で地面Canvasにコピー
+    terrainCtx.drawImage(IMG_TERRAIN, mapX, mapY, mapWidth, mapHeight);
+  } else {
+    // 旧黒白マスクの場合：黒以外のピクセルだけを2D地面形状として残し、透過空を維持する
+    const maskImg = terrainCtx.createImageData(W, H);
+    const md = maskImg.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const solid = data[i] > 30 || data[i + 1] > 30 || data[i + 2] > 30;
+      if (solid) {
+        md[i] = 255; md[i + 1] = 255; md[i + 2] = 255; md[i + 3] = 255;
+      }
+    }
+    terrainCtx.putImageData(maskImg, 0, 0);
+
+    // マスクの内側だけを丸太テクスチャ（または緑グラデ）で塗る
+    terrainCtx.save();
+    terrainCtx.globalCompositeOperation = 'source-in';
+    if (IMG_TEXTURE.complete && IMG_TEXTURE.naturalWidth) {
+      const baseGrad = terrainCtx.createLinearGradient(0, 0, 0, H);
+      baseGrad.addColorStop(0, '#5a3a22');
+      baseGrad.addColorStop(1, '#2a180b');
+      terrainCtx.fillStyle = baseGrad;
+      terrainCtx.fillRect(0, 0, W, H);
+
+      terrainCtx.globalCompositeOperation = 'source-atop';
+      // 地形領域のバウンディングボックスを算出してテクスチャをフィット
+      let minX = W, minY = H, maxX = -1, maxY = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (md[(y * W + x) * 4 + 3] > 30) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= minX) {
+        terrainCtx.drawImage(IMG_TEXTURE, minX, minY, maxX - minX + 1, maxY - minY + 1);
+      }
+    } else {
+      const grad = terrainCtx.createLinearGradient(0, H * 0.35, 0, H);
+      grad.addColorStop(0.0, '#4a8c22');
+      grad.addColorStop(1.0, '#0e2806');
+      terrainCtx.fillStyle = grad;
+      terrainCtx.fillRect(0, 0, W, H);
+    }
+    terrainCtx.restore();
+  }
+
+  updateTerrainMaskRect(0, 0, W - 1, H - 1);
+}
+
+function buildFallbackFloatingTerrain() {
+  terrainCtx.clearRect(0, 0, W, H);
+  const islands = [
+    { cx: 140, cy: 295, rx: 105, ry: 42 },
+    { cx: 400, cy: 245, rx: 92,  ry: 36 },
+    { cx: 660, cy: 295, rx: 105, ry: 42 }
+  ];
+  islands.forEach((isl, idx) => {
+    terrainCtx.save();
+    terrainCtx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const th = (i / 40) * Math.PI * 2;
+      const sin = Math.sin(th), cos = Math.cos(th);
+      const px = isl.cx + cos * isl.rx;
+      const py = isl.cy + sin * isl.ry * (sin < 0 ? 0.58 : 1.08) + Math.sin(th * 4 + idx) * 3;
+      if (i === 0) terrainCtx.moveTo(px, py);
+      else terrainCtx.lineTo(px, py);
+    }
+    terrainCtx.closePath();
+    const g = terrainCtx.createLinearGradient(isl.cx, isl.cy - isl.ry, isl.cx, isl.cy + isl.ry);
+    g.addColorStop(0, '#58a828');
+    g.addColorStop(0.35, '#3f7d1c');
+    g.addColorStop(0.6, '#6b4728');
+    g.addColorStop(1, '#2c1c0f');
+    terrainCtx.fillStyle = g;
+    terrainCtx.fill();
+    terrainCtx.restore();
+  });
+  updateTerrainMaskRect(0, 0, W - 1, H - 1);
+}
+
+function buildTerrain() {
+  if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth > 0) {
+    try {
+      buildTerrainFromImage();
+      return;
+    } catch (err) {
+      console.warn('地形PNG読み取りに失敗したためフォールバック浮島を生成します:', err);
+    }
+  }
+  buildFallbackFloatingTerrain();
+}
+
+function isSolid(x, y) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  if (ix < 0 || ix >= W || iy < 0 || iy >= H) return false;
+  return terrainMask[iy * W + ix] === 1;
+}
+
+// 指定X・開始Yより下にある最初の地面Yを返す（下まで空洞なら null）
+function findGroundBelow(x, startY) {
+  const ix = Math.max(0, Math.min(W - 1, Math.floor(x)));
+  const sy = Math.max(0, Math.floor(startY));
+  for (let y = sy; y < H; y++) {
+    if (terrainMask[y * W + ix] === 1) return y;
+  }
+  return null;
+}
+
+// 初期位置の近くに地面がない場合、左右にずらして安全な浮島の上へ配置
+function findSpawnPoint(preferredX) {
+  for (let offset = 0; offset <= 320; offset += 6) {
+    const candidates = offset === 0 ? [preferredX] : [preferredX + offset, preferredX - offset];
+    for (const cx of candidates) {
+      if (cx < 28 || cx > W - 28) continue;
+      const gy = findGroundBelow(cx, 0);
+      if (gy !== null && gy < H - 28) {
+        return { x: cx, y: gy };
+      }
+    }
+  }
+  const fallbackY = findGroundBelow(preferredX, 0);
+  return { x: preferredX, y: fallbackY !== null ? fallbackY : H * 0.4 };
+}
+
+function getTerrainSlope(x, fy) {
+  const dx = 8;
+  let ly = findGroundBelow(x - dx, fy - 16);
+  let ry = findGroundBelow(x + dx, fy - 16);
+  // 片輪が空中に飛び出している場合は極端に傾かないよう補正
+  if (ly === null || Math.abs(ly - fy) > 20) ly = fy;
+  if (ry === null || Math.abs(ry - fy) > 20) ry = fy;
+  return Math.atan2(ry - ly, dx * 2);
+}
+
+function buildStars() {
+  stars = [];
+  for (let i = 0; i < 90; i++) {
+    stars.push({ x: Math.random() * W, y: Math.random() * H * 0.52, r: Math.random() * 1.6 + 0.3, phase: Math.random() * Math.PI * 2 });
+  }
+}
+
+function buildClouds() {
+  clouds = [];
+  for (let i = 0; i < 4; i++) {
+    clouds.push({ x: Math.random() * (W + 90) - 45, y: 20 + Math.random() * 60, speed: 0.08 + Math.random() * 0.08, scale: 0.7 + Math.random() * 0.6 });
+  }
+}
+
+// ============================
+// リセット
+// ============================
+function resetGame() {
+  if (pendingTurnTimeout) { clearTimeout(pendingTurnTimeout); pendingTurnTimeout = null; }
+  buildTerrain(); buildStars(); buildClouds();
+  playerHP = MAX_HP; enemyHP = MAX_HP;
+  moveTimeRemaining = 5;
+  updateMoveTime();
+  playerAngle = 0; playerPower = 50;
+  playerFacing = 1;
+  const pSpawn = findSpawnPoint(110);
+  const eSpawn = findSpawnPoint(690);
+  playerX = pSpawn.x; playerFY = pSpawn.y;
+  enemyX  = eSpawn.x; enemyFY  = eSpawn.y;
+  playerFVY = 0; enemyFVY = 0;
+  playerFalling = false; enemyFalling = false;
+  playerFallRot = 0; enemyFallRot = 0;
+  charging = false;
+  turn = 'player'; firing = false; projectile = null;
+  explosions = []; gameOver = false; aiThinking = false;
+  wind = (Math.random() - 0.5) * 0.04;
+  updateHUD();
+  document.getElementById('overlay').style.display = 'none';
+}
+
+function triggerGameOver(winner, reason) {
+  if (gameOver) return;
+  gameOver = true;
+  firing = false;
+  charging = false;
+  aiThinking = false;
+  if (pendingTurnTimeout) { clearTimeout(pendingTurnTimeout); pendingTurnTimeout = null; }
+  const win = winner === 'player';
+  document.getElementById('overlayMessage').textContent = win ? '🎉 勝利！' : '💥 敗北…';
+  document.getElementById('overlaySub').textContent     = reason;
+  document.getElementById('overlay').style.display = 'flex';
+  updateHUD();
+}
+
+// ============================
+// HUD
+// ============================
+function updateHUD() {
+  document.getElementById('angleVal').textContent    = playerAngle + '°';
+  document.getElementById('powerVal').textContent    = playerPower;
+  document.getElementById('playerHpNum').textContent = playerHP;
+  document.getElementById('enemyHpNum').textContent  = enemyHP;
+  document.getElementById('playerHpBar').style.width = (playerHP / MAX_HP * 100) + '%';
+  document.getElementById('enemyHpBar').style.width  = (enemyHP  / MAX_HP * 100) + '%';
+  const badge = document.getElementById('turnBadge');
+  if (gameOver) {
+    badge.textContent = '--- 終了 ---'; badge.className = '';
+    badge.style.color = '#888'; badge.style.borderColor = '#555'; badge.style.background = 'transparent';
+  } else if (turn === 'player') {
+    badge.textContent = 'あなたのターン'; badge.className = 'player';
+  } else {
+    badge.textContent = '敵のターン…'; badge.className = 'enemy';
+  }
+}
+
+// ============================
+// キー入力 & 横移動（2D段差チェック＋端から落下）
+// ============================
+function movePlayer(dx) {
+  if (playerFalling || moveTimeRemaining <= 0) return;
+  const allowedDistance = Math.min(Math.abs(dx), moveTimeRemaining * MOVE_SPEED_PX_PER_SECOND);
+  const step = Math.sign(dx) * allowedDistance;
+  const nextX = Math.max(20, Math.min(enemyX - 48, playerX + step));
+  if (nextX === playerX) return;
+  const movedDistance = Math.abs(nextX - playerX);
+  const nextGround = findGroundBelow(nextX, playerFY - 12);
+  if (nextGround === null) {
+    // 地面の端を踏み出した → 空中へ出て落下！
+    playerX = nextX;
+    playerFacing = Math.sign(dx);
+    moveTimeRemaining = Math.max(0, moveTimeRemaining - movedDistance / MOVE_SPEED_PX_PER_SECOND);
+    updateMoveTime();
+    playerFalling = true;
+    playerFVY = 0;
+    return;
+  }
+  if (nextGround - playerFY < -11) return; // 急な壁は登れない
+  playerX = nextX;
+  playerFacing = Math.sign(dx);
+  moveTimeRemaining = Math.max(0, moveTimeRemaining - movedDistance / MOVE_SPEED_PX_PER_SECOND);
+  updateMoveTime();
+  if (nextGround - playerFY > 11) {
+    // 下の足場へ向けて落下開始
+    playerFalling = true;
+    playerFVY = 0;
+  } else {
+    playerFY = nextGround;
+  }
+}
+
+function updateMoveTime() {
+  const display = document.getElementById('moveTimeValue');
+  if (display) display.textContent = moveTimeRemaining.toFixed(1) + '秒';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target instanceof HTMLSelectElement) return;
+  if (gameOver || firing || turn !== 'player') return;
+  switch (e.key) {
+    case 'ArrowLeft':  playerAngle = Math.max(0,  playerAngle - 2); updateHUD(); e.preventDefault(); break;
+    case 'ArrowRight': playerAngle = Math.min(30, playerAngle + 2); updateHUD(); e.preventDefault(); break;
+    case 'a': case 'A': movePlayer(-3); e.preventDefault(); break;
+    case 'd': case 'D': movePlayer(3);  e.preventDefault(); break;
+    case ' ':
+      e.preventDefault();
+      if (!charging && !playerFalling) { charging = true; chargeStart = Date.now(); }
+      break;
+  }
+});
+
+document.addEventListener('keyup', e => {
+  if (e.key === ' ' && charging && !firing && !gameOver && turn === 'player') {
+    e.preventDefault();
+    playerPower = Math.min(100, Math.max(10, Math.round((Date.now() - chargeStart) / 20)));
+    charging = false;
+    updateHUD();
+    firePlayer();
+  }
+});
+
+// ============================
+// 発射
+// ============================
+function firePlayer() {
+  if (firing || gameOver || turn !== 'player' || playerFalling) return;
+  const slope = getTerrainSlope(playerX, playerFY);
+  const angleRad = playerAngle * Math.PI / 180;
+  const rad = (playerFacing > 0 ? -angleRad : Math.PI + angleRad) + slope;
+  const speed = playerPower * 0.11;
+  const localPivotX = playerCharacter === 'bunny' ? playerFacing * 14 : playerFacing * 8;
+  const localPivotY = playerCharacter === 'bunny' ? -22 : -18;
+  const pivotX = playerX + localPivotX * Math.cos(slope) - localPivotY * Math.sin(slope);
+  const pivotY = playerFY - 14 + localPivotX * Math.sin(slope) + localPivotY * Math.cos(slope);
+  const muzzleLength = playerCharacter === 'bunny' ? 14 : 24;
+  projectile = {
+    x: pivotX + Math.cos(rad) * muzzleLength, y: pivotY + Math.sin(rad) * muzzleLength,
+    vx: Math.cos(rad) * speed, vy: Math.sin(rad) * speed,
+    owner: 'player', shellType: document.getElementById('shellType').value, trail: []
+  };
+  firing = true;
+}
+
+function fireEnemy(angle, power) {
+  if (gameOver || enemyFalling) return;
+  const slope = getTerrainSlope(enemyX, enemyFY);
+  const rad   = -(Math.PI - angle * Math.PI / 180) + slope;
+  const speed = power * 0.11;
+  projectile = {
+    x: enemyX + Math.cos(rad) * 36, y: (enemyFY - 26) + Math.sin(rad) * 36,
+    vx: Math.cos(rad) * speed, vy: Math.sin(rad) * speed,
+    owner: 'enemy', shellType: Math.random() < 0.5 ? 'he' : 'ap', trail: []
+  };
+  firing = true;
+}
+
+// ============================
+// AI
+// ============================
+function doAI() {
+  if (gameOver) return;
+  aiThinking = true; aiDots = 0; updateHUD();
+  pendingTurnTimeout = setTimeout(() => {
+    pendingTurnTimeout = null;
+    if (gameOver || enemyFalling) { aiThinking = false; return; }
+    const dist  = Math.abs(enemyX - playerX);
+    const power = Math.min(100, Math.max(20, dist * 0.13 + (Math.random() * 22 - 11)));
+    const angle = Math.min(80,  Math.max(20, 30 + Math.random() * 45));
+    enemyAngle  = angle;
+    fireEnemy(angle, power);
+    aiThinking = false;
+  }, 1400);
+}
+
+// ============================
+// 爆発パーティクル
+// ============================
+function createExplosion(x, y, big) {
+  const colors  = ['#ff2200','#ff5500','#ff8800','#ffcc00','#ffee55','#ffffff'];
+  const sparkCl = ['#ffffff','#ffee99','#aaddff'];
+  for (let i = 0; i < (big ? 32 : 16); i++) {
+    const ang = Math.random() * Math.PI * 2, spd = Math.random() * (big ? 5 : 3) + 0.6;
+    explosions.push({ x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd-(big?1:0.5), life: 1.0, decay: 0.018+Math.random()*0.025, r: Math.random()*(big?7:4)+2, color: colors[Math.floor(Math.random()*colors.length)], type: 'ember' });
+  }
+  for (let i = 0; i < (big ? 16 : 8); i++) {
+    const ang = Math.random() * Math.PI * 2, spd = Math.random() * (big ? 8 : 5) + 2;
+    explosions.push({ x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd-2, life: 1.0, decay: 0.04+Math.random()*0.04, r: 1.5, color: sparkCl[Math.floor(Math.random()*sparkCl.length)], type: 'spark' });
+  }
+  if (big) explosions.push({ type: 'ring', x, y, r: 4, life: 1.0, decay: 0.04 });
+}
+
+// ============================
+// 地形を2Dで削る（浮島を貫通させて穴を開けられる）
+// ============================
+function deformTerrain(cx, cy, radius, verticalScale = 1) {
+  terrainCtx.save();
+  terrainCtx.beginPath();
+  terrainCtx.ellipse(cx, cy, radius, radius * verticalScale, 0, 0, Math.PI * 2);
+  terrainCtx.globalCompositeOperation = 'destination-out';
+  terrainCtx.fill();
+
+  // 残った地面のフチに焦げ跡を描画
+  terrainCtx.globalCompositeOperation = 'source-atop';
+  terrainCtx.strokeStyle = 'rgba(20, 12, 6, 0.75)';
+  terrainCtx.lineWidth = 6;
+  terrainCtx.stroke();
+  terrainCtx.restore();
+
+  const verticalRadius = radius * verticalScale;
+  updateTerrainMaskRect(cx - radius - 2, cy - verticalRadius - 2, cx + radius + 2, cy + verticalRadius + 2);
+}
+
+// ============================
+// タンク落下物理（地面がなければ落下し、画面下で敗北）
+// ============================
+function updateTankPhysics() {
+  if (gameOver) return;
+  const G = 0.52;
+
+  // Player
+  const targetP = findGroundBelow(playerX, playerFY - 12);
+  if (targetP === null || playerFY < targetP - 1) {
+    playerFalling = true;
+    playerFVY += G;
+    playerFY += playerFVY;
+    playerFallRot = Math.max(-0.9, playerFallRot - 0.035);
+    if (targetP !== null && playerFY >= targetP) {
+      playerFY = targetP;
+      playerFVY = 0;
+      playerFalling = false;
+      playerFallRot = 0;
+    }
+  } else {
+    playerFY = targetP;
+    playerFVY = 0;
+    playerFalling = false;
+    playerFallRot = 0;
+  }
+
+  // Enemy
+  const targetE = findGroundBelow(enemyX, enemyFY - 12);
+  if (targetE === null || enemyFY < targetE - 1) {
+    enemyFalling = true;
+    enemyFVY += G;
+    enemyFY += enemyFVY;
+    enemyFallRot = Math.min(0.9, enemyFallRot + 0.035);
+    if (targetE !== null && enemyFY >= targetE) {
+      enemyFY = targetE;
+      enemyFVY = 0;
+      enemyFalling = false;
+      enemyFallRot = 0;
+    }
+  } else {
+    enemyFY = targetE;
+    enemyFVY = 0;
+    enemyFalling = false;
+    enemyFallRot = 0;
+  }
+
+  // 画面下端から落下したら即・負け／勝ち！
+  if (playerFY > H + 38) {
+    playerHP = 0;
+    triggerGameOver('enemy', '地面から落下してしまった…');
+  } else if (enemyFY > H + 38) {
+    enemyHP = 0;
+    triggerGameOver('player', '敵を浮島から落下させた！');
+  }
+}
+
+function checkHit(x, y) {
+  if (isInsideTankCore(x, y, playerX, playerFY) && !isInsideBarrel(x, y, true)) return 'player';
+  if (isInsideTankCore(x, y, enemyX, enemyFY) && !isInsideBarrel(x, y, false)) return 'enemy';
+  return null;
+}
+
+function isInsideTankCore(x, y, tankX, groundY) {
+  const dx = (x - tankX) / 20;
+  const dy = (y - (groundY - 20)) / 12;
+  return dx * dx + dy * dy <= 1;
+}
+
+function isInsideBarrel(x, y, isPlayer) {
+  if (isPlayer && playerCharacter === 'bunny') return false;
+  const tankX = isPlayer ? playerX : enemyX;
+  const groundY = isPlayer ? playerFY : enemyFY;
+  const slope = getTerrainSlope(tankX, groundY);
+  let startX, startY, angle, length, radius;
+  if (isPlayer) {
+    angle = (playerFacing > 0 ? -playerAngle : 180 + playerAngle) * Math.PI / 180 + slope;
+    startX = tankX + playerFacing * 8 * Math.cos(slope) + 18 * Math.sin(slope);
+    startY = groundY - 14 + playerFacing * 8 * Math.sin(slope) - 18 * Math.cos(slope);
+    length = 24;
+    radius = 6;
+  } else {
+    angle = slope - Math.PI + enemyAngle * Math.PI / 180;
+    startX = tankX;
+    startY = groundY - 26;
+    length = 36;
+    radius = 8;
+  }
+  const endX = startX + Math.cos(angle) * length;
+  const endY = startY + Math.sin(angle) * length;
+  const segmentX = endX - startX, segmentY = endY - startY;
+  const segmentLengthSq = segmentX * segmentX + segmentY * segmentY;
+  const t = Math.max(0, Math.min(1, ((x - startX) * segmentX + (y - startY) * segmentY) / segmentLengthSq));
+  const nearestX = startX + t * segmentX, nearestY = startY + t * segmentY;
+  const dx = x - nearestX, dy = y - nearestY;
+  return dx * dx + dy * dy <= radius * radius;
+}
+
+function updateProjectile() {
+  if (!projectile) return;
+  projectile.trail.push({ x: projectile.x, y: projectile.y });
+  if (projectile.trail.length > 22) projectile.trail.shift();
+
+  projectile.vx += wind;
+  projectile.vy += PROJECTILE_GRAVITY;
+
+  // 薄い浮島をすり抜けないようサブステップで衝突判定
+  const steps = 4;
+  for (let s = 0; s < steps; s++) {
+    projectile.x += projectile.vx / steps;
+    projectile.y += projectile.vy / steps;
+
+    if (projectile.x < -30 || projectile.x > W + 30 || projectile.y > H + 60) {
+      endShot(null);
+      return;
+    }
+
+    const hit = checkHit(projectile.x, projectile.y);
+    if (hit) {
+      cameraFocusX = projectile.x;
+      cameraFocusY = projectile.y;
+      cameraHoldUntil = Date.now() + 3000;
+      const hy = hit === 'player' ? playerFY : enemyFY;
+      const isAP = projectile.shellType === 'ap';
+      deformTerrain(projectile.x, hy + 8, isAP ? 14 : 28);
+      createExplosion(projectile.x, hy - 18, true);
+      const fullDamage = 18 + Math.floor(Math.random() * 18);
+      const dmg = isAP ? fullDamage : Math.max(1, Math.floor(fullDamage / 2));
+      if (hit === 'player') playerHP = Math.max(0, playerHP - dmg);
+      else                  enemyHP  = Math.max(0, enemyHP  - dmg);
+      endShot(hit);
+      return;
+    }
+
+    if (isSolid(projectile.x, projectile.y)) {
+      cameraFocusX = projectile.x;
+      cameraFocusY = projectile.y;
+      cameraHoldUntil = Date.now() + 3000;
+      deformTerrain(projectile.x, projectile.y, projectile.shellType === 'ap' ? 16 : 32);
+      createExplosion(projectile.x, projectile.y, false);
+      endShot(null);
+      return;
+    }
+  }
+}
+
+function endShot(hit) {
+  projectile = null; firing = false; updateHUD();
+  if (playerHP <= 0 || enemyHP <= 0) {
+    pendingTurnTimeout = setTimeout(() => {
+      pendingTurnTimeout = null;
+      const win = enemyHP <= 0;
+      triggerGameOver(win ? 'player' : 'enemy', win ? '敵を倒しました！' : 'やられてしまった…');
+    }, 700);
+    return;
+  }
+  const scheduleNextTurn = () => {
+    if (gameOver) return;
+    // どちらかが落下中なら着地／落下負け判定まで待つ
+    if (playerFalling || enemyFalling) {
+      pendingTurnTimeout = setTimeout(scheduleNextTurn, 120);
+      return;
+    }
+    pendingTurnTimeout = null;
+    turn = turn === 'player' ? 'enemy' : 'player';
+    if (turn === 'player') {
+      moveTimeRemaining = 5;
+      updateMoveTime();
+    }
+    wind = Math.max(-0.08, Math.min(0.08, wind + (Math.random() - 0.5) * 0.03));
+    updateHUD();
+    if (turn === 'enemy') doAI();
+  };
+  pendingTurnTimeout = setTimeout(scheduleNextTurn, 450);
+}
+
+// ============================
+// 爆発更新
+// ============================
+function updateExplosions() {
+  for (const e of explosions) {
+    if (e.type === 'ring') { e.r += 4; e.life -= e.decay; }
+    else { e.x += e.vx; e.y += e.vy; e.vy += 0.12; e.vx *= 0.97; e.life -= e.decay; }
+  }
+  explosions = explosions.filter(e => e.life > 0);
+}
+
+// ============================
+// 描画ヘルパー
+// ============================
+function drawImageCentered(img, cx, cy, w, h) {
+  if (!img.complete || img.naturalWidth === 0) return;
+  ctx.drawImage(img, cx - w/2, cy - h/2, w, h);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+  ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+  ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+  ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
+  ctx.closePath();
+}
+
+// ============================
+// 描画：空・星・月・雲
+// ============================
+function drawSky() {
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,'#020814'); grad.addColorStop(0.4,'#071530');
+  grad.addColorStop(0.8,'#0d2a5a'); grad.addColorStop(1,'#1a4a80');
+  ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+}
+
+function drawStars() {
+  const now = Date.now() * 0.001;
+  stars.forEach(s => {
+    ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+    ctx.fillStyle = `rgba(255,255,255,${0.5+0.45*Math.sin(now+s.phase)})`; ctx.fill();
+  });
+}
+
+function drawMoon() { drawImageCentered(SVG_MOON, 680, 50, 50, 50); }
+
+function drawClouds() {
+  clouds.forEach(c => {
+    c.x = (c.x + c.speed) % (W + 90);
+    if (SVG_CLOUD.complete && SVG_CLOUD.naturalWidth) {
+      ctx.save(); ctx.globalAlpha = 0.7;
+      ctx.drawImage(SVG_CLOUD, c.x-45, c.y, 90*c.scale, 40*c.scale);
+      ctx.globalAlpha = 1; ctx.restore();
+    }
+  });
+}
+
+// ============================
+// 描画：地形（PNGの2D浮島形状をそのまま描画）
+// ============================
+function drawTerrain() {
+  ctx.drawImage(terrainCanvas, 0, 0);
+
+  // 画面下端の落下（敗北）エリアをさりげなく表示
+  ctx.save();
+  const warn = ctx.createLinearGradient(0, H - 14, 0, H);
+  warn.addColorStop(0, 'rgba(255, 60, 60, 0)');
+  warn.addColorStop(1, 'rgba(255, 60, 60, 0.35)');
+  ctx.fillStyle = warn;
+  ctx.fillRect(0, H - 14, W, 14);
+  ctx.restore();
+}
+
+// ============================
+// 描画：タンク
+// ============================
+function drawTank(x, isPlayer) {
+  const gy      = isPlayer ? playerFY : enemyFY;
+  const falling = isPlayer ? playerFalling : enemyFalling;
+  const fallRot = isPlayer ? playerFallRot : enemyFallRot;
+  const slope   = falling ? fallRot : getTerrainSlope(x, gy);
+  const bodyImg = isPlayer ? SVG_TANK_PLAYER : enemyTankColor === 'blue' ? IMG_TANK_ENEMY_BLUE : SVG_TANK_ENEMY;
+  const barrelImg = isPlayer ? SVG_BARREL_P    : SVG_BARREL_E;
+  const hp        = isPlayer ? playerHP        : enemyHP;
+
+  if (isPlayer && playerCharacter === 'bunny' && IMG_PLAYER_BUNNY.complete && IMG_PLAYER_BUNNY.naturalWidth) {
+    ctx.save();
+    ctx.translate(x, gy - 14);
+    ctx.rotate(slope);
+    ctx.scale(playerFacing > 0 ? -1 : 1, 1);
+    ctx.drawImage(IMG_PLAYER_BUNNY, -25, -52, 50, 66);
+    ctx.restore();
+  } else if (bodyImg.complete && bodyImg.naturalWidth) {
+    ctx.save(); ctx.translate(x, gy-14); ctx.rotate(slope);
+    if (isPlayer) {
+      ctx.scale(playerFacing, 1);
+      ctx.drawImage(bodyImg, -45,-34, 90,51);
+    }
+    else ctx.drawImage(bodyImg, -32,-20, 64,40);
+    ctx.restore();
+  }
+
+  const angle = isPlayer
+    ? -(playerAngle * Math.PI / 180)
+    : -(Math.PI - enemyAngle * Math.PI / 180);
+
+  if ((!isPlayer || playerCharacter === 'tank') && barrelImg.complete && barrelImg.naturalWidth) {
+    ctx.save();
+    if (isPlayer) {
+      ctx.translate(x, gy - 14);
+      ctx.rotate(slope);
+      ctx.scale(playerFacing, 1);
+      ctx.translate(8, -18);
+      ctx.rotate(angle);
+      ctx.drawImage(barrelImg, 0,-5.5, 24,11);
+    } else {
+      ctx.translate(x, gy - 26);
+      ctx.rotate(slope + angle);
+      if (enemyTankColor === 'blue') ctx.filter = 'hue-rotate(165deg) saturate(1.2)';
+      ctx.drawImage(barrelImg, 0,-7, 36,14);
+    }
+    ctx.restore();
+  }
+
+  const isBunny = isPlayer && playerCharacter === 'bunny';
+  const barW=48, barH=6, barX=x-24, barY=gy-(isBunny?90:52);
+  ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(barX-1,barY-1,barW+2,barH+2);
+  ctx.fillStyle = hp>60?'#22ff66':hp>30?'#ffcc00':'#ff2200';
+  ctx.fillRect(barX, barY, barW*hp/MAX_HP, barH);
+  ctx.strokeStyle='rgba(255,255,255,0.3)'; ctx.lineWidth=1; ctx.strokeRect(barX,barY,barW,barH);
+
+  ctx.fillStyle = isPlayer?'#88ddff':'#ff9977';
+  ctx.font='bold 11px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText(isPlayer?'PLAYER':'ENEMY', x, gy-(isBunny?94:56));
+}
+
+// ============================
+// 描画：砲弾
+// ============================
+function drawProjectile() {
+  if (!projectile) return;
+  const img = projectile.shellType === 'ap' ? IMG_PROJECTILE_AP : IMG_PROJECTILE_HE;
+  projectile.trail.forEach((p,i) => {
+    const a = (i + 1) / projectile.trail.length;
+    ctx.beginPath(); ctx.arc(p.x,p.y,0.7+a*1.1,0,Math.PI*2);
+    ctx.fillStyle = `rgba(190,205,220,${a*0.2})`;
+    ctx.fill();
+  });
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(Math.atan2(projectile.vy, projectile.vx) + Math.PI / 4);
+  if (img.complete && img.naturalWidth) ctx.drawImage(img, -8,-9, 16,18);
+  ctx.restore();
+}
+
+// ============================
+// 描画：爆発
+// ============================
+function drawExplosions() {
+  explosions.forEach(e => {
+    ctx.save(); ctx.globalAlpha = Math.max(0, e.life);
+    if (e.type==='ring') {
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(255,180,50,${e.life})`; ctx.lineWidth=3*e.life; ctx.stroke();
+    } else if (e.type==='spark') {
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2); ctx.fillStyle=e.color; ctx.fill();
+    } else {
+      const g = ctx.createRadialGradient(e.x,e.y,0,e.x,e.y,e.r*1.5);
+      g.addColorStop(0,e.color); g.addColorStop(0.5,e.color); g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.r*1.5*e.life,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+
+// ============================
+// 描画：UI
+// ============================
+function drawAIThinking() {
+  if (!aiThinking) return;
+  aiDotTick++; if (aiDotTick%18===0) aiDots=(aiDots+1)%4;
+  const ey = enemyFY;
+  ctx.fillStyle='rgba(0,0,0,0.65)'; roundRect(ctx,enemyX-55,ey-72,110,26,6); ctx.fill();
+  ctx.fillStyle='#ff9966'; ctx.font='bold 13px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText('考え中'+'.'.repeat(aiDots), enemyX, ey-53);
+}
+
+function drawPowerBar() {
+  const bar = document.getElementById('powerGaugeBar');
+  if (!bar) return;
+  bar.style.height = playerPower + '%';
+  bar.style.width = '100%';
+  if (playerPower > 80) { bar.style.background='linear-gradient(0deg,#ff4400,#ff0000)'; bar.style.boxShadow='0 0 14px rgba(255,60,0,0.7)'; }
+  else if (playerPower > 50) { bar.style.background='linear-gradient(0deg,#ffaa00,#ff4400)'; bar.style.boxShadow='0 0 10px rgba(255,160,0,0.5)'; }
+  else { bar.style.background='linear-gradient(0deg,#22ff66,#ffaa00)'; bar.style.boxShadow='0 0 10px rgba(100,255,100,0.4)'; }
+}
+
+function drawWind() {
+  if (charging) {
+    playerPower = Math.min(100, Math.max(10, Math.round((Date.now()-chargeStart)/20)));
+    document.getElementById('powerVal').textContent = playerPower;
+    document.getElementById('powerVal').style.color = playerPower>80?'#ff4444':playerPower>50?'#ffaa00':'#ffd700';
+  } else {
+    document.getElementById('powerVal').style.color = '#ffd700';
+  }
+  const mag = Math.abs(wind*100).toFixed(1), dir = wind>=0?'→':'←';
+  ctx.fillStyle='rgba(0,0,0,0.5)'; roundRect(ctx,W/2-48,10,96,22,11); ctx.fill();
+  ctx.fillStyle='#aaddff'; ctx.font='12px Segoe UI'; ctx.textAlign='center';
+  ctx.fillText(`風 ${dir} ${mag}`, W/2, 25);
+}
+
+// ============================
+// メインループ
+// ============================
+function gameLoop() {
+  updateTankPhysics();
+  if (firing) updateProjectile();
+  drawSky();
+  ctx.save();
+  const trackingShot = firing && projectile;
+  if (trackingShot) {
+    cameraFocusX = projectile.x;
+    cameraFocusY = projectile.y;
+  }
+  if (trackingShot || Date.now() < cameraHoldUntil) {
+    const cameraZoom = 1.25;
+    ctx.translate(W / 2 - cameraFocusX * cameraZoom, H / 2 - cameraFocusY * cameraZoom);
+    ctx.scale(cameraZoom, cameraZoom);
+  } else {
+    cameraHoldUntil = 0;
+  }
+  drawStars(); drawMoon(); drawClouds(); drawTerrain();
+  drawTank(playerX, true); drawTank(enemyX, false);
+  drawProjectile(); updateExplosions(); drawExplosions();
+  drawAIThinking();
+  ctx.restore();
+  drawPowerBar(); drawWind();
+  requestAnimationFrame(gameLoop);
+}
+
+// ============================
+// 起動
+// ============================
+document.getElementById('restartBtn').addEventListener('click', resetGame);
+document.getElementById('mapLoadBtn').addEventListener('click', () => {
+  document.getElementById('mapFileInput').click();
+});
+document.getElementById('shellType').addEventListener('click', event => {
+  const button = event.currentTarget;
+  button.value = button.value === 'he' ? 'ap' : 'he';
+  button.textContent = button.value === 'he' ? '榴弾' : '徹甲弾';
+});
+document.getElementById('playerSelectBtn').addEventListener('click', event => {
+  playerCharacter = playerCharacter === 'tank' ? 'bunny' : 'tank';
+  event.currentTarget.textContent = playerCharacter === 'tank' ? '🚜 タンク' : '🐰 うさぎ';
+});
+document.getElementById('enemySelectBtn').addEventListener('click', event => {
+  enemyTankColor = enemyTankColor === 'red' ? 'blue' : 'red';
+  event.currentTarget.textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
+});
+document.getElementById('mapScale').addEventListener('input', event => {
+  document.getElementById('mapScaleValue').textContent = event.target.value + '%';
+});
+document.getElementById('mapScale').addEventListener('change', event => {
+  terrainScale = Number(event.target.value) / 100;
+  if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth) resetGame();
+});
+document.getElementById('mapFileInput').addEventListener('change', event => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const nextTerrain = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  nextTerrain.onload = () => {
+    IMG_TERRAIN = nextTerrain;
+    resetGame();
+    URL.revokeObjectURL(objectUrl);
+    event.target.value = '';
+  };
+  nextTerrain.onerror = () => {
+    URL.revokeObjectURL(objectUrl);
+    event.target.value = '';
+    alert('MAP画像を読み込めませんでした。PNG画像を選択してください。');
+  };
+  nextTerrain.src = objectUrl;
+});
+
+const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, IMG_PLAYER_BUNNY, SVG_BARREL_P, SVG_BARREL_E, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
+let loaded = 0;
+function onImgLoad() { if (++loaded >= allImages.length) { resetGame(); gameLoop(); } }
+allImages.forEach(img => {
+  if (img.complete && img.naturalWidth > 0) onImgLoad();
+  else { img.onload = onImgLoad; img.onerror = onImgLoad; }
+});
+
+})();
+</script>
+</body>
+</html>
+
+
+

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <!-- 丸太テクスチャ（タイル） -->
+  <!-- 木の断面風：茶色ベース＋年輪ライン -->
+  <rect width="40" height="40" fill="#6b3a1f"/>
+  <!-- 木目の横ライン -->
+  <line x1="0" y1="8"  x2="40" y2="8"  stroke="#8b5a2b" stroke-width="2" opacity="0.6"/>
+  <line x1="0" y1="16" x2="40" y2="16" stroke="#4a2008" stroke-width="1.5" opacity="0.5"/>
+  <line x1="0" y1="24" x2="40" y2="24" stroke="#8b5a2b" stroke-width="2" opacity="0.6"/>
+  <line x1="0" y1="32" x2="40" y2="32" stroke="#4a2008" stroke-width="1.5" opacity="0.5"/>
+  <!-- 丸太の境界線（縦） -->
+  <line x1="0"  y1="0" x2="0"  y2="40" stroke="#3a1a08" stroke-width="2" opacity="0.7"/>
+  <line x1="40" y1="0" x2="40" y2="40" stroke="#3a1a08" stroke-width="2" opacity="0.7"/>
+  <!-- ハイライト -->
+  <rect x="2" y="0" width="36" height="3" fill="rgba(255,200,100,0.15)" rx="1"/>
+</svg>

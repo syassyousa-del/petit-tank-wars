@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="40" viewBox="0 0 64 40">
+  <rect x="2" y="27" width="60" height="12" rx="6" fill="#1a1a2e" stroke="#333" stroke-width="1"/>
+  <rect x="6"  y="28" width="8" height="10" rx="2" fill="#2a2a44"/>
+  <rect x="16" y="28" width="8" height="10" rx="2" fill="#2a2a44"/>
+  <rect x="26" y="28" width="8" height="10" rx="2" fill="#2a2a44"/>
+  <rect x="36" y="28" width="8" height="10" rx="2" fill="#2a2a44"/>
+  <rect x="46" y="28" width="8" height="10" rx="2" fill="#2a2a44"/>
+  <circle cx="8"  cy="33" r="5" fill="#2255cc" stroke="#4477ff" stroke-width="1.5"/>
+  <circle cx="56" cy="33" r="5" fill="#2255cc" stroke="#4477ff" stroke-width="1.5"/>
+  <defs>
+    <linearGradient id="pb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4499ee"/>
+      <stop offset="100%" stop-color="#1a66cc"/>
+    </linearGradient>
+    <radialGradient id="pc" cx="40%" cy="30%">
+      <stop offset="0%" stop-color="#66bbff"/>
+      <stop offset="100%" stop-color="#1155bb"/>
+    </radialGradient>
+  </defs>
+  <rect x="6" y="13" width="52" height="18" rx="4" fill="url(#pb)" stroke="#55aaff" stroke-width="1.5"/>
+  <rect x="22" y="15" width="20" height="10" rx="3" fill="#2277dd" stroke="#66bbff" stroke-width="1"/>
+  <rect x="29" y="17" width="6" height="6" rx="1" fill="#77ccff" opacity="0.6"/>
+  <ellipse cx="32" cy="14" rx="14" ry="8" fill="url(#pc)" stroke="#55aaff" stroke-width="1.5"/>
+  <line x1="44" y1="13" x2="50" y2="4" stroke="#88ccff" stroke-width="1.5"/>
+  <circle cx="50" cy="4" r="2" fill="#aaddff"/>
+</svg>

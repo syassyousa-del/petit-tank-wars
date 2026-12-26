@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ポトリス2 マップエディター（浮島・2D形状対応）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: radial-gradient(ellipse at top, #182040 0%, #0b1020 100%);
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 100vh; padding: 16px 14px;
+    font-family: 'Segoe UI', 'Meiryo', sans-serif; color: #eef2ff;
+    user-select: none;
+  }
+  header {
+    width: 100%; max-width: 820px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; gap: 12px; flex-wrap: wrap;
+  }
+  h1 { font-size: 21px; color: #ffd700; letter-spacing: 2px; }
+  .nav-link {
+    padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;
+    color: #cde6ff; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(160,210,255,0.3); text-decoration: none;
+    transition: background 0.15s;
+  }
+  .nav-link:hover { background: rgba(255,255,255,0.16); }
+
+  #canvasWrap {
+    position: relative;
+    max-width: 100%;
+    border: 3px solid rgba(255,215,0,0.55);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.55);
+    cursor: crosshair;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .panel {
+    width: 100%; max-width: 820px;
+    margin-top: 10px; padding: 9px 12px;
+    background: rgba(15, 22, 42, 0.88);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+    justify-content: center;
+  }
+  .group {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .sep { width: 1px; height: 24px; background: rgba(255,255,255,0.14); }
+
+  button {
+    padding: 6px 11px; border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px; font-size: 12px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+    background: #222e4a; color: #dbe6ff;
+    white-space: nowrap;
+    transition: transform 0.08s, background 0.15s, border-color 0.15s;
+  }
+  button:hover:not(:disabled) { background: #2d3e66; }
+  button:active:not(:disabled) { transform: scale(0.96); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.active {
+    background: linear-gradient(135deg, #2b6cb0, #1a4971);
+    border-color: #63b3ed; color: #fff;
+    box-shadow: 0 0 8px rgba(99,179,237,0.45);
+  }
+  button.danger-active {
+    background: linear-gradient(135deg, #c0392b, #7f1d1d);
+    border-color: #ff8a80; color: #fff;
+    box-shadow: 0 0 8px rgba(255,100,100,0.45);
+  }
+  #btnSave {
+    background: linear-gradient(135deg, #ffd700, #ff8c00);
+    color: #000; border-color: #ffe066;
+    padding: 7px 14px;
+  }
+  #btnSave:hover { filter: brightness(1.06); }
+  #btnUndo { color: #ffbe76; }
+  #btnRedo { color: #b8e994; }
+  #btnClear { color: #ff9a9a; }
+
+  label { font-size: 12px; color: #b0bed9; display: flex; align-items: center; gap: 5px; }
+  label.file-btn {
+    padding: 6px 11px; border-radius: 6px; cursor: pointer;
+    background: #222e4a; border: 1px solid rgba(255,255,255,0.16);
+    color: #dbe6ff; font-weight: 700; font-size: 12px;
+    white-space: nowrap;
+  }
+  label.file-btn:hover { background: #2d3e66; }
+  input[type=file] { display: none; }
+  input[type=range] { width: 88px; accent-color: #ffd700; }
+  select {
+    background: #1a243d; color: #eef2ff; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 5px; padding: 5px 7px; font-size: 12px; font-family: inherit;
+  }
+  .val {
+    font-variant-numeric: tabular-nums;
+    color: #ffd700; font-weight: 700; min-width: 28px; display: inline-block;
+  }
+
+  #hint {
+    margin-top: 9px; font-size: 12px; color: #8b9bb8;
+    text-align: center; line-height: 1.7;
+  }
+  #hint b { color: #ffd700; }
+  #statusBar {
+    margin-top: 5px; font-size: 11px; color: #7f91b2; text-align: center;
+  }
+  #savedMsg {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+    background: #1d9a48; color: #fff; padding: 10px 24px; border-radius: 8px;
+    font-weight: 700; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+    display: none; z-index: 20; text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🗺 マップエディター（空中浮島・2D形状）</h1>
+  <a class="nav-link" href="index.html">🎮 ゲームへ戻る</a>
+</header>
+
+<div id="canvasWrap">
+  <canvas id="cv" width="800" height="420"></canvas>
+</div>
+
+<!-- 1段目: 2D描画ツール & ブラシ -->
+<div class="panel">
+  <div class="group" id="modeGroup">
+    <button data-mode="paint" class="active" title="左ドラッグで地面を描画（右ドラッグで消去）">地面を描く</button>
+    <button data-mode="erase" title="左ドラッグで空中（穴）を開けます">消す（穴・空）</button>
+  </div>
+  <div class="sep"></div>
+  <div class="group" id="shapeGroup">
+    <button data-shape="circle" class="active">● 丸</button>
+    <button data-shape="square">■ 四角</button>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <label>ブラシ幅 <input type="range" id="brushSize" min="6" max="140" value="44"><span class="val" id="brushSizeVal">44</span></label>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <label><input type="checkbox" id="chkChecker" checked> 透過確認</label>
+    <label><input type="checkbox" id="chkGuides" checked> 初期位置表示</label>
+  </div>
+</div>
+
+<!-- 2段目: PNG読み込み・テクスチャ -->
+<div class="panel">
+  <div class="group">
+    <label class="file-btn">📂 地形PNG読込<input type="file" id="terrainFile" accept="image/*"></label>
+    <label class="file-btn">🖼 テクスチャ読込<input type="file" id="texFile" accept="image/*"></label>
+    <button id="btnTexLog">丸太</button>
+    <button id="btnTexNone">緑グラデ</button>
+    <label>塗りの配置
+      <select id="texFit">
+        <option value="fit" selected>形状にフィット</option>
+        <option value="cover">全面フィット</option>
+        <option value="tile">タイル</option>
+      </select>
+    </label>
+    <label title="読み込んだ透過PNGの元の色をそのまま使います"><input type="checkbox" id="chkOriginalColor"> 元PNGの色</label>
+  </div>
+</div>
+
+<!-- 3段目: プリセット・履歴・保存 -->
+<div class="panel">
+  <div class="group">
+    <button id="btnUndo" disabled>元に戻す</button>
+    <button id="btnRedo" disabled>やり直す</button>
+    <button id="btnPresetIslands">浮島サンプル</button>
+    <button id="btnPresetLog">丸太の浮島</button>
+    <button id="btnClear">全消去</button>
+    <button id="btnReloadCurrent">現在のマップ読込</button>
+  </div>
+  <button id="btnSave">💾 terrain.png を保存</button>
+</div>
+
+<div id="hint">
+  <b>左ドラッグ</b>: 選択ツールで描く/消す　
+  <b>右ドラッグ</b>: 地面を消す（空・穴にする）　
+  <b>透明部分＝空中（落下して負け）</b>　
+  <b>Ctrl+Z / Ctrl+Y</b>: 元に戻す / やり直す
+</div>
+<div id="statusBar">読み込み中...</div>
+<div id="savedMsg"></div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+// 2Dの地面形状（透明=空・落下エリア / 不透明=地面）を保持するオフスクリーンCanvas
+const maskCv = document.createElement('canvas');
+maskCv.width = W;
+maskCv.height = H;
+const mctx = maskCv.getContext('2d', { willReadFrequently: true });
+
+// 読み込んだ透過PNG自体のカラー情報をそのまま保持するCanvas
+const colorCv = document.createElement('canvas');
+colorCv.width = W;
+colorCv.height = H;
+const cctx = colorCv.getContext('2d', { willReadFrequently: true });
+
+// 合成結果（保存用にもそのまま使える）
+const terrainCv = document.createElement('canvas');
+terrainCv.width = W;
+terrainCv.height = H;
+const tctx = terrainCv.getContext('2d');
+
+let maskAlphaCache = new Uint8Array(W * H);
+
+let mode = 'paint'; // 'paint' | 'erase'
+let brushShape = 'circle'; // 'circle' | 'square'
+let isDragging = false;
+let dragButton = 0;
+let lastPos = null;
+let hoverPos = null;
+
+let texImage = null;
+let texMode = 'fit'; // 'fit' | 'cover' | 'tile'
+let texLabel = '緑グラデーション';
+let useOriginalColor = false;
+let hasOriginalColor = false;
+let showChecker = true;
+let showGuides = true;
+
+let history = [];
+let redoStack = [];
+
+const statusBar = document.getElementById('statusBar');
+const btnUndo = document.getElementById('btnUndo');
+const btnRedo = document.getElementById('btnRedo');
+
+function setStatus(msg) {
+  statusBar.textContent = msg;
+}
+
+function showToast(msg) {
+  const el = document.getElementById('savedMsg');
+  el.innerHTML = msg;
+  el.style.display = 'block';
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => { el.style.display = 'none'; }, 3800);
+}
+
+// ============================
+// 履歴（Undo / Redo）
+// ============================
+function updateHistoryButtons() {
+  btnUndo.disabled = history.length === 0;
+  btnRedo.disabled = redoStack.length === 0;
+}
+
+function saveHistory() {
+  try {
+    history.push({
+      mask: mctx.getImageData(0, 0, W, H),
+      color: cctx.getImageData(0, 0, W, H),
+      hasOriginalColor
+    });
+    if (history.length > 25) history.shift();
+    redoStack = [];
+    updateHistoryButtons();
+  } catch (_) {}
+}
+
+function undo() {
+  if (history.length === 0) return;
+  redoStack.push({
+    mask: mctx.getImageData(0, 0, W, H),
+    color: cctx.getImageData(0, 0, W, H),
+    hasOriginalColor
+  });
+  const snap = history.pop();
+  mctx.putImageData(snap.mask, 0, 0);
+  cctx.putImageData(snap.color, 0, 0);
+  hasOriginalColor = snap.hasOriginalColor;
+  updateHistoryButtons();
+  rebuildTerrain();
+  draw();
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+  history.push({
+    mask: mctx.getImageData(0, 0, W, H),
+    color: cctx.getImageData(0, 0, W, H),
+    hasOriginalColor
+  });
+  const snap = redoStack.pop();
+  mctx.putImageData(snap.mask, 0, 0);
+  cctx.putImageData(snap.color, 0, 0);
+  hasOriginalColor = snap.hasOriginalColor;
+  updateHistoryButtons();
+  rebuildTerrain();
+  draw();
+}
+
+// ============================
+// 2Dマスクキャッシュとバウンディングボックス
+// ============================
+function updateMaskCache() {
+  const data = mctx.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < W * H; i++) {
+    maskAlphaCache[i] = data[i * 4 + 3] > 30 ? 1 : 0;
+  }
+}
+
+function getMaskBounds() {
+  let minX = W, minY = H, maxX = -1, maxY = -1;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      if (maskAlphaCache[row + x]) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX) return null;
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+function findTopSolidY(x) {
+  const ix = Math.max(0, Math.min(W - 1, Math.round(x)));
+  for (let y = 0; y < H; y++) {
+    if (maskAlphaCache[y * W + ix] === 1) return y;
+  }
+  return null;
+}
+
+// ============================
+// 地形PNGの読み込み（透過PNGそのまま／旧黒白マスク自動変換）
+// ============================
+function applyLoadedImageToMask(img) {
+  const off = document.createElement('canvas');
+  off.width = W;
+  off.height = H;
+  const octx = off.getContext('2d');
+  octx.clearRect(0, 0, W, H);
+  octx.drawImage(img, 0, 0, W, H);
+
+  const src = octx.getImageData(0, 0, W, H);
+  const data = src.data;
+
+  // 透過ピクセルが存在するかを全体からサンプル判定
+  let hasTransparency = false;
+  for (let y = 0; y < H; y += 6) {
+    for (let x = 0; x < W; x += 10) {
+      if (data[(y * W + x) * 4 + 3] < 200) {
+        hasTransparency = true;
+        break;
+      }
+    }
+    if (hasTransparency) break;
+  }
+
+  // 旧黒白マスクか、カラー付き透過PNGかを判定
+  let hasColor = false;
+  if (hasTransparency) {
+    for (let y = 0; y < H; y += 8) {
+      for (let x = 0; x < W; x += 12) {
+        const i = (y * W + x) * 4;
+        if (data[i + 3] > 30) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (Math.abs(r - g) > 12 || Math.abs(g - b) > 12 || r < 235) {
+            hasColor = true;
+            break;
+          }
+        }
+      }
+      if (hasColor) break;
+    }
+  }
+
+  const maskImg = mctx.createImageData(W, H);
+  const md = maskImg.data;
+  const colImg = cctx.createImageData(W, H);
+  const cd = colImg.data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+    const solid = hasTransparency
+      ? a > 30
+      : (r > 30 || g > 30 || b > 30);
+
+    if (solid) {
+      md[i] = 255; md[i + 1] = 255; md[i + 2] = 255; md[i + 3] = 255;
+      cd[i] = r;   cd[i + 1] = g;   cd[i + 2] = b;   cd[i + 3] = hasTransparency ? a : 255;
+    }
+  }
+
+  mctx.putImageData(maskImg, 0, 0);
+  cctx.putImageData(colImg, 0, 0);
+
+  hasOriginalColor = hasTransparency && hasColor;
+  document.getElementById('chkOriginalColor').checked = hasOriginalColor;
+  useOriginalColor = hasOriginalColor;
+
+  rebuildTerrain();
+  draw();
+  return { hasTransparency, hasColor };
+}
+
+function loadExistingTerrain(src, silentOnError = false) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const info = applyLoadedImageToMask(img);
+        resolve({ ok: true, ...info });
+      } catch (err) {
+        if (!silentOnError) {
+          setStatus('※ file:// で開いているため既存画像の読み取りがブロックされました（server.py経由で開くかファイル読込をご利用ください）');
+        }
+        resolve({ ok: false, error: err });
+      }
+    };
+    img.onerror = () => resolve({ ok: false });
+    img.src = src;
+  });
+}
+
+function loadTextureFromSrc(src, label) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      texImage = img;
+      texLabel = label;
+      rebuildTerrain();
+      draw();
+      resolve(true);
+    };
+    img.onerror = () => resolve(false);
+    img.src = src;
+  });
+}
+
+// ============================
+// プリセット形状（すべて空中浮島）
+// ============================
+function presetFloatingIslands() {
+  mctx.clearRect(0, 0, W, H);
+  cctx.clearRect(0, 0, W, H);
+  hasOriginalColor = false;
+  useOriginalColor = false;
+  document.getElementById('chkOriginalColor').checked = false;
+
+  const islands = [
+    { cx: 140, cy: 295, rx: 105, ry: 44 },
+    { cx: 400, cy: 240, rx: 95,  ry: 38 },
+    { cx: 660, cy: 295, rx: 105, ry: 44 }
+  ];
+
+  mctx.save();
+  mctx.fillStyle = '#ffffff';
+  islands.forEach((isl, idx) => {
+    mctx.beginPath();
+    const steps = 40;
+    for (let i = 0; i <= steps; i++) {
+      const th = (i / steps) * Math.PI * 2;
+      const sin = Math.sin(th);
+      const cos = Math.cos(th);
+      const ryScale = sin < 0 ? 0.58 : 1.08;
+      const bump = sin > 0 ? Math.sin(th * 5 + idx) * 6 : Math.sin(th * 3 + idx) * 2;
+      const px = isl.cx + cos * isl.rx;
+      const py = isl.cy + sin * isl.ry * ryScale + bump;
+      if (i === 0) mctx.moveTo(px, py);
+      else mctx.lineTo(px, py);
+    }
+    mctx.closePath();
+    mctx.fill();
+  });
+  mctx.restore();
+
+  rebuildTerrain();
+  draw();
+}
+
+function presetFloatingLog() {
+  mctx.clearRect(0, 0, W, H);
+  cctx.clearRect(0, 0, W, H);
+  hasOriginalColor = false;
+  useOriginalColor = false;
+  document.getElementById('chkOriginalColor').checked = false;
+
+  // 空中に浮かぶ丸太プラットフォーム（下に透明空間を残す）
+  mctx.save();
+  mctx.fillStyle = '#ffffff';
+  const x = 45, y = 240, w = W - 90, h = 110, r = 24;
+  mctx.beginPath();
+  mctx.moveTo(x + r, y);
+  mctx.lineTo(x + w - r, y);
+  mctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  mctx.lineTo(x + w, y + h - r);
+  mctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  mctx.lineTo(x + r, y + h);
+  mctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  mctx.lineTo(x, y + r);
+  mctx.quadraticCurveTo(x, y, x + r, y);
+  mctx.closePath();
+  mctx.fill();
+  mctx.restore();
+
+  rebuildTerrain();
+  draw();
+}
+
+function clearAll() {
+  mctx.clearRect(0, 0, W, H);
+  cctx.clearRect(0, 0, W, H);
+  hasOriginalColor = false;
+  useOriginalColor = false;
+  document.getElementById('chkOriginalColor').checked = false;
+  rebuildTerrain();
+  draw();
+}
+
+// ============================
+// 2Dマスクから合成済み terrainCv（完全透過背景）を生成
+// ============================
+function rebuildTerrain() {
+  updateMaskCache();
+
+  tctx.save();
+  tctx.clearRect(0, 0, W, H);
+
+  // まずマスク形状をそのまま描画（透明＝空・落下エリア）
+  tctx.globalCompositeOperation = 'source-over';
+  tctx.drawImage(maskCv, 0, 0);
+
+  // マスクの内側だけを塗る（外側の透明部分は一切触らない）
+  tctx.globalCompositeOperation = 'source-in';
+
+  if (useOriginalColor && hasOriginalColor) {
+    tctx.drawImage(colorCv, 0, 0);
+  } else if (texImage && texImage.naturalWidth > 0) {
+    // まずベース色（テクスチャ内の半透明部対策）
+    const base = tctx.createLinearGradient(0, 0, 0, H);
+    base.addColorStop(0, '#6a4326');
+    base.addColorStop(1, '#2b180b');
+    tctx.fillStyle = base;
+    tctx.fillRect(0, 0, W, H);
+
+    // テクスチャをマスク内に描画
+    tctx.globalCompositeOperation = 'source-atop';
+    if (texMode === 'fit') {
+      const b = getMaskBounds();
+      if (b) {
+        tctx.drawImage(texImage, b.x, b.y, b.w, b.h);
+      }
+    } else if (texMode === 'cover') {
+      tctx.drawImage(texImage, 0, 0, W, H);
+    } else if (texMode === 'tile') {
+      const pat = tctx.createPattern(texImage, 'repeat');
+      if (pat) {
+        tctx.fillStyle = pat;
+        tctx.fillRect(0, 0, W, H);
+      }
+    }
+  } else {
+    // 浮島グリーン＋土のグラデーション
+    const b = getMaskBounds() || { y: H * 0.4, h: H * 0.4 };
+    const tg = tctx.createLinearGradient(0, b.y, 0, b.y + b.h);
+    tg.addColorStop(0, '#58a828');
+    tg.addColorStop(0.28, '#3f7d1c');
+    tg.addColorStop(0.55, '#6b4728');
+    tg.addColorStop(1, '#2c1c0f');
+    tctx.fillStyle = tg;
+    tctx.fillRect(0, 0, W, H);
+  }
+
+  tctx.restore();
+}
+
+// ============================
+// ブラシ描画（2D自由形状・丸/四角）
+// ============================
+function getCanvasPos(e) {
+  const r = cv.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top) * (H / r.height)
+  };
+}
+
+function stampAt(targetCtx, x, y, radius, erase) {
+  targetCtx.save();
+  targetCtx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+  targetCtx.fillStyle = '#ffffff';
+  if (brushShape === 'square') {
+    targetCtx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  } else {
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius, 0, Math.PI * 2);
+    targetCtx.fill();
+  }
+  targetCtx.restore();
+}
+
+function paintLine(from, to, isErase) {
+  const radius = parseInt(document.getElementById('brushSize').value, 10) / 2;
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const step = Math.max(1, radius * 0.25);
+  const count = Math.max(1, Math.ceil(dist / step));
+
+  for (let i = 0; i <= count; i++) {
+    const t = i / count;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t;
+    stampAt(mctx, x, y, radius, isErase);
+    if (isErase) {
+      stampAt(cctx, x, y, radius, true);
+    } else if (useOriginalColor && hasOriginalColor) {
+      // 元PNG色モードで描き足すときは茶色で塗る
+      cctx.save();
+      cctx.fillStyle = '#6b4728';
+      if (brushShape === 'square') cctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+      else { cctx.beginPath(); cctx.arc(x, y, radius, 0, Math.PI * 2); cctx.fill(); }
+      cctx.restore();
+    }
+  }
+
+  rebuildTerrain();
+  draw();
+}
+
+// ============================
+// プレビュー背景・ガイド描画（保存画像には一切含めない）
+// ============================
+function drawCheckerBackground() {
+  const size = 16;
+  for (let y = 0; y < H; y += size) {
+    for (let x = 0; x < W; x += size) {
+      const even = ((x / size) + (y / size)) % 2 === 0;
+      ctx.fillStyle = even ? '#2d3548' : '#1b2030';
+      ctx.fillRect(x, y, size, size);
+    }
+  }
+}
+
+function drawPreviewBackground() {
+  if (showChecker) {
+    drawCheckerBackground();
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#020814');
+    bg.addColorStop(0.6, '#0b224f');
+    bg.addColorStop(1, '#18447a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+  }
+  // 画面下端の落下ライン警告表示
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 70, 70, 0.25)';
+  ctx.fillRect(0, H - 10, W, 10);
+  ctx.strokeStyle = 'rgba(255, 90, 90, 0.65)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, H - 10);
+  ctx.lineTo(W, H - 10);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGuides() {
+  if (showGuides) {
+    const markers = [
+      { x: 110, label: 'PLAYER', color: '#64c8ff', fill: 'rgba(100,200,255,0.32)' },
+      { x: 690, label: 'ENEMY',  color: '#ff7868', fill: 'rgba(255,115,100,0.32)' }
+    ];
+    markers.forEach(m => {
+      const gy = findTopSolidY(m.x);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = m.fill;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(m.x, 0);
+      ctx.lineTo(m.x, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.font = 'bold 11px Segoe UI';
+      ctx.textAlign = 'center';
+      if (gy === null) {
+        ctx.fillStyle = '#ff5252';
+        ctx.fillText(`${m.label}: 落下！`, m.x, 22);
+      } else {
+        ctx.fillStyle = m.fill;
+        ctx.fillRect(m.x - 18, gy - 20, 36, 20);
+        ctx.fillStyle = m.color;
+        ctx.fillText(m.label, m.x, Math.max(14, gy - 26));
+      }
+      ctx.restore();
+    });
+  }
+
+  // ブラシカーソル
+  if (hoverPos) {
+    const radius = parseInt(document.getElementById('brushSize').value, 10) / 2;
+    ctx.save();
+    const isEraseCursor = mode === 'erase';
+    ctx.strokeStyle = isEraseCursor ? 'rgba(255, 100, 100, 0.9)' : 'rgba(255, 215, 0, 0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    if (brushShape === 'square') {
+      ctx.strokeRect(hoverPos.x - radius, hoverPos.y - radius, radius * 2, radius * 2);
+    } else {
+      ctx.beginPath();
+      ctx.arc(hoverPos.x, hoverPos.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawPreviewBackground();
+  ctx.drawImage(terrainCv, 0, 0);
+  drawGuides();
+}
+
+// ============================
+// 保存（背景完全透過の 800x420 PNG をそのまま書き出し）
+// ============================
+function exportTerrainPNG() {
+  rebuildTerrain();
+  terrainCv.toBlob(blob => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'terrain.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('2D形状・背景透過の <b>terrain.png</b> (800×420) を保存しました！<br>images/terrain.png に上書きしてゲームをリロードしてください');
+  }, 'image/png');
+}
+
+// ============================
+// イベント登録
+// ============================
+document.querySelectorAll('#modeGroup button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#modeGroup button').forEach(b => b.classList.remove('active', 'danger-active'));
+    mode = btn.dataset.mode;
+    btn.classList.add(mode === 'erase' ? 'danger-active' : 'active');
+    draw();
+  });
+});
+
+document.querySelectorAll('#shapeGroup button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#shapeGroup button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    brushShape = btn.dataset.shape;
+    draw();
+  });
+});
+
+document.getElementById('brushSize').addEventListener('input', e => {
+  document.getElementById('brushSizeVal').textContent = e.target.value;
+  draw();
+});
+document.getElementById('chkChecker').addEventListener('change', e => {
+  showChecker = e.target.checked;
+  draw();
+});
+document.getElementById('chkGuides').addEventListener('change', e => {
+  showGuides = e.target.checked;
+  draw();
+});
+document.getElementById('texFit').addEventListener('change', e => {
+  texMode = e.target.value;
+  rebuildTerrain();
+  draw();
+});
+document.getElementById('chkOriginalColor').addEventListener('change', e => {
+  useOriginalColor = e.target.checked && hasOriginalColor;
+  e.target.checked = useOriginalColor;
+  rebuildTerrain();
+  draw();
+});
+
+// 地形PNG読み込み（透過PNGの形状をそのまま反映）
+document.getElementById('terrainFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    saveHistory();
+    loadExistingTerrain(ev.target.result).then(res => {
+      if (res.ok) {
+        const typeText = res.hasTransparency ? (res.hasColor ? 'カラー透過PNG' : '透過マスクPNG') : '黒白マスクPNG変換';
+        setStatus(`地形を読み込みました: ${file.name} (${typeText}) / 透明＝落下エリア`);
+      }
+    });
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+// テクスチャ読み込み
+document.getElementById('texFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    useOriginalColor = false;
+    document.getElementById('chkOriginalColor').checked = false;
+    loadTextureFromSrc(ev.target.result, file.name).then(ok => {
+      if (ok) setStatus(`テクスチャ: ${file.name} / 透明＝落下エリア`);
+    });
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+
+document.getElementById('btnTexLog').addEventListener('click', () => {
+  useOriginalColor = false;
+  document.getElementById('chkOriginalColor').checked = false;
+  loadTextureFromSrc('images/terrain_texture.png?t=' + Date.now(), 'terrain_texture.png').then(ok => {
+    setStatus(ok ? 'テクスチャ: images/terrain_texture.png / 透明＝落下エリア' : 'images/terrain_texture.png が読み込めませんでした');
+  });
+});
+
+document.getElementById('btnTexNone').addEventListener('click', () => {
+  texImage = null;
+  texLabel = '緑グラデーション';
+  useOriginalColor = false;
+  document.getElementById('chkOriginalColor').checked = false;
+  rebuildTerrain();
+  draw();
+  setStatus('テクスチャ: 緑グラデーション / 透明＝落下エリア');
+});
+
+// ポインタ操作
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  cv.setPointerCapture(e.pointerId);
+  saveHistory();
+  isDragging = true;
+  dragButton = e.button;
+  const pos = getCanvasPos(e);
+  hoverPos = pos;
+  lastPos = pos;
+  const isErase = (dragButton === 2) || (mode === 'erase');
+  paintLine(pos, pos, isErase);
+});
+
+cv.addEventListener('pointermove', e => {
+  const pos = getCanvasPos(e);
+  hoverPos = pos;
+  if (isDragging && lastPos) {
+    const isErase = (dragButton === 2) || (mode === 'erase');
+    paintLine(lastPos, pos, isErase);
+    lastPos = pos;
+  } else {
+    draw();
+  }
+});
+
+const stopDrag = () => { isDragging = false; lastPos = null; };
+cv.addEventListener('pointerup', stopDrag);
+cv.addEventListener('pointercancel', stopDrag);
+cv.addEventListener('pointerleave', () => {
+  isDragging = false;
+  lastPos = null;
+  hoverPos = null;
+  draw();
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+// キーボードショートカット
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+    e.preventDefault();
+    redo();
+  }
+});
+
+// プリセット・履歴・保存ボタン
+document.getElementById('btnUndo').addEventListener('click', undo);
+document.getElementById('btnRedo').addEventListener('click', redo);
+document.getElementById('btnPresetIslands').addEventListener('click', () => {
+  saveHistory();
+  presetFloatingIslands();
+  setStatus('プリセット: 浮島サンプル（下の透明エリアに落ちると負け）');
+});
+document.getElementById('btnPresetLog').addEventListener('click', () => {
+  saveHistory();
+  presetFloatingLog();
+  setStatus('プリセット: 丸太の浮島（下の透明エリアに落ちると負け）');
+});
+document.getElementById('btnClear').addEventListener('click', () => {
+  saveHistory();
+  clearAll();
+  setStatus('全消去しました（地面を描いてから保存してください）');
+});
+document.getElementById('btnReloadCurrent').addEventListener('click', () => {
+  saveHistory();
+  loadExistingTerrain('images/terrain.png?t=' + Date.now()).then(res => {
+    if (res.ok) {
+      setStatus(`images/terrain.png を再読込しました (${res.hasTransparency ? '透過PNGそのまま' : '黒白マスク変換済'})`);
+    }
+  });
+});
+document.getElementById('btnSave').addEventListener('click', exportTerrainPNG);
+
+// ============================
+// 初期化
+// ============================
+(async function init() {
+  presetFloatingIslands();
+  const [texOk, terRes] = await Promise.all([
+    loadTextureFromSrc('images/terrain_texture.png?t=' + Date.now(), 'terrain_texture.png'),
+    loadExistingTerrain('images/terrain.png?t=' + Date.now(), true)
+  ]);
+
+  const parts = [];
+  if (terRes.ok) {
+    parts.push(`初期地形: images/terrain.png (${terRes.hasTransparency ? '透過PNG' : '黒白マスク変換'})`);
+  } else {
+    parts.push('初期地形: 浮島サンプル');
+  }
+  parts.push(useOriginalColor ? '塗り: 元PNGの色' : (texOk ? `テクスチャ: ${texLabel}` : '塗り: 緑グラデーション'));
+  parts.push('保存形式: 800×420 背景透過PNG（透明＝空中・落下負け）');
+  setStatus(parts.join(' / '));
+})();
+</script>
+</body>
+</html>
