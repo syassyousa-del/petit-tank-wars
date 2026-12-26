@@ -1050,8 +1050,15 @@ function updateProjectile() {
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
       if (projectile.item === 'jump') {
-        if (projectile.owner === 'player') teleportPlayerToImpact(projectile.x);
-        else teleportEnemyToImpact(projectile.x);
+        if (projectile.owner === 'player' && teleportPlayerToImpact(projectile.x)) {
+          projectile = null;
+          firing = false;
+          moveTimeRemaining = MOVE_TIME_PER_TURN;
+          updateMoveTime();
+          updateHUD();
+          return;
+        }
+        if (projectile.owner === 'enemy') teleportEnemyToImpact(projectile.x);
         endShot(null);
         return;
       }
@@ -1072,8 +1079,15 @@ function updateProjectile() {
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
       if (projectile.item === 'jump') {
-        if (projectile.owner === 'player') teleportPlayerToImpact(projectile.x);
-        else teleportEnemyToImpact(projectile.x);
+        if (projectile.owner === 'player' && teleportPlayerToImpact(projectile.x)) {
+          projectile = null;
+          firing = false;
+          moveTimeRemaining = MOVE_TIME_PER_TURN;
+          updateMoveTime();
+          updateHUD();
+          return;
+        }
+        if (projectile.owner === 'enemy') teleportEnemyToImpact(projectile.x);
         endShot(null);
         return;
       }
