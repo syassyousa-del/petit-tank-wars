@@ -84,6 +84,8 @@
     padding: 7px 14px;
   }
   #btnSave:hover { filter: brightness(1.06); }
+  #btnApplyGameMap { background: linear-gradient(135deg, #47d889, #14995a); color: #03130a; border-color: #71f0a6; padding: 7px 14px; }
+  #btnApplyGameMap:hover { filter: brightness(1.08); }
   #btnUndo { color: #ffbe76; }
   #btnRedo { color: #b8e994; }
   #btnClear { color: #ff9a9a; }
@@ -185,6 +187,7 @@
     <button id="btnReloadCurrent">現在のマップ読込</button>
   </div>
   <button id="btnSave">💾 terrain.png を保存</button>
+  <button id="btnApplyGameMap">🎮 本体MAPに適用</button>
 </div>
 
 <div id="hint">
@@ -754,6 +757,18 @@ function exportTerrainPNG() {
   }, 'image/png');
 }
 
+function applyTerrainToGame() {
+  rebuildTerrain();
+  try {
+    localStorage.setItem('cuwars-custom-map', terrainCv.toDataURL('image/png'));
+    showToast('本体MAPを更新しました。このブラウザーのゲームにすぐ反映されます');
+    setStatus('本体MAPを更新しました（このブラウザーに保存済み）');
+  } catch (error) {
+    showToast('本体MAPへ保存できませんでした。terrain.png を保存して本体へ読み込んでください');
+    setStatus('ブラウザーの保存容量を使えないため、terrain.png の保存をご利用ください');
+  }
+}
+
 // ============================
 // イベント登録
 // ============================
@@ -927,6 +942,7 @@ document.getElementById('btnReloadCurrent').addEventListener('click', () => {
   });
 });
 document.getElementById('btnSave').addEventListener('click', exportTerrainPNG);
+document.getElementById('btnApplyGameMap').addEventListener('click', applyTerrainToGame);
 
 // ============================
 // 初期化
