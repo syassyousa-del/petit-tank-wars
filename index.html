@@ -640,19 +640,82 @@ function fireEnemy(angle, power) {
 // ============================
 // AI
 // ============================
+function getSafeEnemyGround(x, previousGroundY) {
+  if (x < 30 || x > W - 30 || Math.abs(x - playerX) < 52) return null;
+  const groundY = findGroundBelow(x, Math.max(0, Math.floor(previousGroundY - 12)));
+  if (groundY === null || groundY - previousGroundY < -10 || groundY - previousGroundY > 12) return null;
+  for (const offset of [-18, 18]) {
+    const supportY = findGroundBelow(x + offset, Math.max(0, groundY - 8));
+    if (supportY === null || Math.abs(supportY - groundY) > 12) return null;
+  }
+  return groundY;
+}
+
+function getEnemySafeMoveDistance(direction, maxDistance = 120) {
+  let safeDistance = 0;
+  let previousGroundY = enemyFY;
+  for (let distance = 3; distance <= maxDistance; distance += 3) {
+    const groundY = getSafeEnemyGround(enemyX + direction * distance, previousGroundY);
+    if (groundY === null) break;
+    safeDistance = distance;
+    previousGroundY = groundY;
+  }
+  return safeDistance;
+}
+
+function chooseEnemyMove() {
+  const towardPlayer = enemyX > playerX ? -1 : 1;
+  const awayFromPlayer = -towardPlayer;
+  const distance = Math.abs(enemyX - playerX);
+  const towardSpace = getEnemySafeMoveDistance(towardPlayer);
+  const awaySpace = getEnemySafeMoveDistance(awayFromPlayer);
+  let direction = towardPlayer;
+  if (distance < 235 && awaySpace >= 30) direction = awayFromPlayer;
+  else if (towardSpace < 30 && awaySpace >= 30) direction = awayFromPlayer;
+  else if (distance >= 235 && distance <= 340 && awaySpace >= 30 && Math.random() < 0.35) direction = awayFromPlayer;
+  const safeDistance = direction === towardPlayer ? towardSpace : awaySpace;
+  if (safeDistance < 30) return { direction: 0, distance: 0 };
+  return { direction, distance: Math.min(safeDistance, 36 + Math.floor(Math.random() * 55)) };
+}
+
+function animateEnemyMove(direction, distance, onComplete) {
+  let moved = 0;
+  const step = () => {
+    if (gameOver || turn !== 'enemy') return;
+    const amount = Math.min(4, distance - moved);
+    const nextX = enemyX + direction * amount;
+    const groundY = getSafeEnemyGround(nextX, enemyFY);
+    if (groundY === null) { onComplete(); return; }
+    enemyX = nextX;
+    enemyFY = groundY;
+    moved += amount;
+    if (moved >= distance) { onComplete(); return; }
+    pendingTurnTimeout = setTimeout(step, 28);
+  };
+  if (distance <= 0) onComplete();
+  else step();
+}
+
 function doAI() {
   if (gameOver) return;
   aiThinking = true; aiDots = 0; updateHUD();
   pendingTurnTimeout = setTimeout(() => {
     pendingTurnTimeout = null;
     if (gameOver || enemyFalling) { aiThinking = false; return; }
-    const dist  = Math.abs(enemyX - playerX);
-    const power = Math.min(100, Math.max(20, dist * 0.13 + (Math.random() * 22 - 11)));
-    const angle = Math.min(80,  Math.max(20, 30 + Math.random() * 45));
-    enemyAngle  = angle;
-    fireEnemy(angle, power);
-    aiThinking = false;
-  }, 1400);
+    const move = chooseEnemyMove();
+    animateEnemyMove(move.direction, move.distance, () => {
+      pendingTurnTimeout = setTimeout(() => {
+        pendingTurnTimeout = null;
+        if (gameOver || enemyFalling) { aiThinking = false; return; }
+        const dist  = Math.abs(enemyX - playerX);
+        const power = Math.min(100, Math.max(20, dist * 0.13 + (Math.random() * 22 - 11)));
+        const angle = Math.min(80,  Math.max(20, 30 + Math.random() * 45));
+        enemyAngle  = angle;
+        fireEnemy(angle, power);
+        aiThinking = false;
+      }, 350);
+    });
+  }, 500);
 }
 
 // ============================
