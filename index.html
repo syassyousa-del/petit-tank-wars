@@ -216,6 +216,8 @@ const SVG_BARREL_E    = loadImg('images/barrel_enemy.svg');
 const IMG_BARREL_ENEMY_BLUE = loadImg('images/tank_barrel_enemy_blue.png');
 const IMG_PROJECTILE_HE = loadImg('images/projectile_he.png');
 const IMG_PROJECTILE_AP = loadImg('images/projectile_ap.png');
+const impactAudio = new Audio('audio/explosion3.mp3');
+impactAudio.preload = 'auto';
 const SVG_CLOUD       = loadImg('images/cloud.svg');
 const SVG_MOON        = loadImg('images/moon.svg');
 let IMG_TERRAIN       = loadImg('images/terrain_log.png?t=' + Date.now());
@@ -272,6 +274,7 @@ let onlineMode = false, onlineRole = null, onlineRoomCode = '', onlineChannel = 
 let onlineSnapshotTimer = null, onlineSnapshotSeq = 0, lastOnlineSnapshotSeq = -1;
 let onlineLocalName = 'プレイヤー', onlineHostName = 'プレイヤー', onlineGuestName = '対戦相手';
 let remoteMoveTimer = null, remoteMoveDirection = 0;
+let impactSerial = 0, lastHeardImpactSerial = 0;
 let onlineClientId = Math.random().toString(36).slice(2);
 let terrainSyncDirty = false;
 let gameOverWinner = null, gameOverReason = '';
@@ -514,6 +517,8 @@ function resetGame() {
   if (pendingTurnTimeout) { clearTimeout(pendingTurnTimeout); pendingTurnTimeout = null; }
   buildTerrain(); buildStars(); buildClouds();
   terrainSyncDirty = onlineMode && onlineRole === 'host';
+  impactSerial = 0;
+  lastHeardImpactSerial = 0;
   playerHP = MAX_HP; enemyHP = MAX_HP;
   moveTimeRemaining = MOVE_TIME_PER_TURN;
   enemyMoveTimeRemaining = MOVE_TIME_PER_TURN;
@@ -656,6 +661,17 @@ function updateMoveTime() {
   if (display) display.textContent = remaining.toFixed(1) + '秒';
 }
 
+function playImpactSound() {
+  const playback = impactAudio.cloneNode();
+  playback.volume = 0.8;
+  playback.play().catch(() => {});
+}
+
+function registerImpactSound() {
+  impactSerial++;
+  playImpactSound();
+}
+
 function setOnlineStatus(message) {
   const status = document.getElementById('onlineStatus');
   if (status) status.textContent = message;
@@ -681,6 +697,7 @@ function onlineSnapshot() {
     playerX, playerFY, enemyX, enemyFY, playerFacing,
     playerFVY, enemyFVY, playerFalling, enemyFalling, playerFallRot, enemyFallRot,
     moveTimeRemaining, enemyMoveTimeRemaining, playerItemsUsed, enemyItemsUsed,
+    impactSerial,
     onlineHostName, onlineGuestName,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
     protractorSide, protractorUntil,
@@ -715,6 +732,11 @@ function applyOnlineState(state) {
   playerFallRot = state.playerFallRot; enemyFallRot = state.enemyFallRot;
   moveTimeRemaining = state.moveTimeRemaining; enemyMoveTimeRemaining = state.enemyMoveTimeRemaining;
   playerItemsUsed = state.playerItemsUsed; enemyItemsUsed = state.enemyItemsUsed;
+  if (Number.isFinite(state.impactSerial) && state.impactSerial > lastHeardImpactSerial) {
+    lastHeardImpactSerial = state.impactSerial;
+    impactSerial = state.impactSerial;
+    playImpactSound();
+  }
   onlineHostName = state.onlineHostName || 'プレイヤー';
   onlineGuestName = state.onlineGuestName || '対戦相手';
   jumpShotArmed = state.jumpShotArmed;
@@ -1365,6 +1387,7 @@ function updateProjectile() {
         endShot(null);
         return;
       }
+      registerImpactSound();
       const hy = hit === 'player' ? playerFY : enemyFY;
       const isAP = projectile.shellType === 'ap';
       deformTerrain(projectile.x, hy + 8, isAP ? 14 : 28);
@@ -1394,6 +1417,7 @@ function updateProjectile() {
         endShot(null);
         return;
       }
+      registerImpactSound();
       deformTerrain(projectile.x, projectile.y, projectile.shellType === 'ap' ? 16 : 32);
       createExplosion(projectile.x, projectile.y, false);
       endShot(null);
