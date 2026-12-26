@@ -186,7 +186,8 @@ function loadImg(src) {
 const SVG_TANK_PLAYER = loadImg('images/tank_player.png');
 const SVG_TANK_ENEMY  = loadImg('images/tank_enemy.svg');
 const IMG_TANK_ENEMY_BLUE = loadImg('images/tank_enemy_blue.png');
-const IMG_PLAYER_BUNNY_FRAMES = Array.from({length: 9}, (_, i) => loadImg(`images/player_bunny_frames/frame_${String(i).padStart(2, '0')}.png`));
+const IMG_PLAYER_BUNNY = loadImg('images/player_bunny.png');
+const BUNNY_ATTACK_FRAME_COUNT = 9;
 const SVG_BARREL_P    = loadImg('images/tank_barrel_player.png');
 const SVG_BARREL_E    = loadImg('images/barrel_enemy.svg');
 const IMG_BARREL_ENEMY_BLUE = loadImg('images/tank_barrel_enemy_blue.png');
@@ -1243,23 +1244,26 @@ function drawTank(x, isPlayer) {
   const hp        = isPlayer ? playerHP        : enemyHP;
 
   let bunnyImage = null;
+  let bunnyAttackFrame = 0;
   if (isPlayer && playerCharacter === 'bunny') {
-    let frameIndex = 0;
     if (bunnyAttackActive) {
-      frameIndex = Math.floor((performance.now() - bunnyAttackStartedAt) / BUNNY_ATTACK_FRAME_MS);
-      if (frameIndex >= IMG_PLAYER_BUNNY_FRAMES.length) {
+      bunnyAttackFrame = Math.floor((performance.now() - bunnyAttackStartedAt) / BUNNY_ATTACK_FRAME_MS);
+      if (bunnyAttackFrame >= BUNNY_ATTACK_FRAME_COUNT) {
         bunnyAttackActive = false;
-        frameIndex = 0;
+        bunnyAttackFrame = 0;
       }
     }
-    bunnyImage = IMG_PLAYER_BUNNY_FRAMES[frameIndex];
+    bunnyImage = IMG_PLAYER_BUNNY;
   }
   if (bunnyImage && bunnyImage.complete && bunnyImage.naturalWidth) {
     ctx.save();
-    ctx.translate(x, gy - 14);
+    ctx.translate(x, gy);
     ctx.rotate(slope);
     ctx.scale(playerFacing > 0 ? -1 : 1, 1);
-    ctx.drawImage(bunnyImage, -25, -52, 50, 66);
+    const attackPulse = bunnyAttackActive ? Math.sin((bunnyAttackFrame / (BUNNY_ATTACK_FRAME_COUNT - 1)) * Math.PI) : 0;
+    ctx.translate(-attackPulse * 7, -attackPulse * 2);
+    ctx.rotate(-attackPulse * 0.08);
+    ctx.drawImage(bunnyImage, -24, -83, 48, 83);
     ctx.restore();
   } else if (bodyImg.complete && bodyImg.naturalWidth) {
     ctx.save(); ctx.translate(x, gy-14); ctx.rotate(slope);
@@ -1484,7 +1488,7 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
   nextTerrain.src = objectUrl;
 });
 
-const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, ...IMG_PLAYER_BUNNY_FRAMES, SVG_BARREL_P, SVG_BARREL_E, IMG_BARREL_ENEMY_BLUE, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
+const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, IMG_PLAYER_BUNNY, SVG_BARREL_P, SVG_BARREL_E, IMG_BARREL_ENEMY_BLUE, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
 let loaded = 0;
 function onImgLoad() { if (++loaded >= allImages.length) { resetGame(); gameLoop(); } }
 allImages.forEach(img => {
