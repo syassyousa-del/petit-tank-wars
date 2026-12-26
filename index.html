@@ -165,7 +165,7 @@
 
 <div id="controls">
   <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
-  <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="healItemBtn" type="button">💚 HP回復</button><button class="item-btn" id="pullItemBtn" type="button">🪙 カネカネ金庫砲</button><button class="item-btn" id="bikeItemBtn" type="button">🏍 HONGUDAバイク</button></div>
+  <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="healItemBtn" type="button">💚 HP回復</button><button class="item-btn" id="kanekaneItemBtn" type="button" title="近距離（56px以内）で使用">🗡️ カネカネ金庫</button><button class="item-btn" id="bikeItemBtn" type="button">🏍 HONGUDAバイク</button></div>
   <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">5.0秒</span></div>
 </div>
 </div>
@@ -208,6 +208,7 @@ const W = canvas.width, H = canvas.height;
 const MAX_HP    = 200;
 const GRAVITY   = 0.26;
 const PROJECTILE_GRAVITY = 0.13;
+const KANEKANE_RANGE = 56;
 const TERRAIN_N = 220;
 
 // ============================
@@ -236,6 +237,7 @@ let enemyAngle = 45;
 let aiDots = 0, aiDotTick = 0;
 let charging = false, chargeStart = 0;
 let pendingTurnTimeout = null;
+let swordSlash = null;
 
 // 2D地形Canvas & 衝突判定マスク（1=地面, 0=空/落下エリア）
 const terrainCanvas = document.createElement('canvas');
@@ -463,6 +465,7 @@ function resetGame() {
   bunnyAttackActive = false;
   jumpShotArmed = false;
   movementBoostUsed = false;
+  swordSlash = null;
   const pSpawn = findSpawnPoint(110);
   const eSpawn = findSpawnPoint(690);
   playerX = pSpawn.x; playerFY = pSpawn.y;
@@ -519,13 +522,13 @@ function refreshItemButtons() {
   const playerCanAct = !gameOver && !firing && !turnTransitioning && !playerFalling && turn === 'player';
   const jumpButton = document.getElementById('jumpItemBtn');
   const healButton = document.getElementById('healItemBtn');
-  const pullButton = document.getElementById('pullItemBtn');
+  const kanekaneButton = document.getElementById('kanekaneItemBtn');
   const bikeButton = document.getElementById('bikeItemBtn');
   if (!jumpButton) return;
   jumpButton.classList.toggle('active', jumpShotArmed);
   jumpButton.setAttribute('aria-pressed', String(jumpShotArmed));
   jumpButton.textContent = jumpShotArmed ? '🌀 ジャンプ弾 選択中' : '🌀 ジャンプ弾';
-  for (const button of [jumpButton, healButton, pullButton]) button.disabled = !playerCanAct;
+  for (const button of [jumpButton, healButton, kanekaneButton]) button.disabled = !playerCanAct;
   bikeButton.disabled = !playerCanAct || movementBoostUsed;
   bikeButton.textContent = movementBoostUsed ? '🏍 バイク使用済み' : '🏍 HONGUDAバイク';
 }
@@ -1086,6 +1089,28 @@ function updateExplosions() {
   explosions = explosions.filter(e => e.life > 0);
 }
 
+function drawSwordSlash() {
+  if (!swordSlash) return;
+  const progress = (performance.now() - swordSlash.startedAt) / 460;
+  if (progress >= 1) { swordSlash = null; return; }
+  ctx.save();
+  ctx.translate(swordSlash.x, swordSlash.y);
+  ctx.scale(swordSlash.direction, 1);
+  ctx.rotate(-0.55 + progress * 0.9);
+  ctx.globalAlpha = Math.sin(progress * Math.PI);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 0, 30, -1.25, 1.25);
+  ctx.strokeStyle = '#fff3bd'; ctx.lineWidth = 4; ctx.shadowColor = '#ffe16a'; ctx.shadowBlur = 14; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-8, 19); ctx.lineTo(24, -15);
+  ctx.strokeStyle = '#d7edff'; ctx.lineWidth = 5; ctx.shadowBlur = 8; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-12, 15); ctx.lineTo(-4, 23);
+  ctx.strokeStyle = '#d49b39'; ctx.lineWidth = 4; ctx.shadowBlur = 0; ctx.stroke();
+  ctx.restore();
+}
+
 // ============================
 // 描画ヘルパー
 // ============================
@@ -1327,6 +1352,7 @@ function gameLoop() {
   }
   drawStars(); drawMoon(); drawClouds(); drawTerrain();
   drawTank(playerX, true); drawTank(enemyX, false);
+  drawSwordSlash();
   drawProjectile(); updateExplosions(); drawExplosions();
   drawAIThinking();
   ctx.restore();
@@ -1358,18 +1384,18 @@ document.getElementById('healItemBtn').addEventListener('click', () => {
   updateHUD();
   endShot(null);
 });
-document.getElementById('pullItemBtn').addEventListener('click', () => {
+document.getElementById('kanekaneItemBtn').addEventListener('click', event => {
   if (gameOver || firing || turnTransitioning || turn !== 'player') return;
-  const direction = Math.sign(enemyX - playerX) || 1;
-  const targetX = Math.max(28, Math.min(W - 28, playerX + direction * 72));
-  const groundY = findGroundBelow(targetX, 0);
-  if (groundY !== null) {
-    enemyX = targetX;
-    enemyFY = groundY;
-    enemyFVY = 0;
-    enemyFalling = false;
-    enemyFallRot = 0;
+  if (Math.abs(enemyX - playerX) > KANEKANE_RANGE) {
+    const button = event.currentTarget;
+    const originalText = '🗡️ カネカネ金庫';
+    button.textContent = '🗡️ 射程外（近距離）';
+    setTimeout(() => { if (button.isConnected) button.textContent = originalText; }, 1000);
+    return;
   }
+  const direction = Math.sign(enemyX - playerX) || 1;
+  swordSlash = { x: playerX + direction * 20, y: playerFY - 25, direction, startedAt: performance.now() };
+  enemyHP = Math.max(1, Math.ceil(enemyHP / 2));
   jumpShotArmed = false;
   updateHUD();
   endShot(null);
