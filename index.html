@@ -431,6 +431,25 @@ function findSpawnPoint(preferredX) {
   return { x: preferredX, y: fallbackY !== null ? fallbackY : H * 0.4 };
 }
 
+// ジャンプ弾の着地点は、画面内にありタンク幅を支えられる地面に限定する。
+function findStableLanding(preferredX, otherTankX) {
+  const centerX = Math.max(28, Math.min(W - 28, Math.round(preferredX)));
+  for (let offset = 0; offset <= W; offset += 2) {
+    const candidates = offset === 0 ? [centerX] : [centerX - offset, centerX + offset];
+    for (const x of candidates) {
+      if (x < 28 || x > W - 28 || Math.abs(x - otherTankX) < 54) continue;
+      const groundY = findGroundBelow(x, 0);
+      if (groundY === null || groundY > H - 32) continue;
+      const leftSupport = findGroundBelow(x - 20, Math.max(0, groundY - 8));
+      const rightSupport = findGroundBelow(x + 20, Math.max(0, groundY - 8));
+      if (leftSupport === null || rightSupport === null) continue;
+      if (Math.abs(leftSupport - groundY) > 14 || Math.abs(rightSupport - groundY) > 14) continue;
+      return { x, y: groundY };
+    }
+  }
+  return null;
+}
+
 function getTerrainSlope(x, fy) {
   const dx = 8;
   let ly = findGroundBelow(x - dx, fy - 16);
@@ -1067,40 +1086,31 @@ function updateProjectile() {
 }
 
 function teleportPlayerToImpact(impactX) {
-  let targetX = Math.max(28, Math.min(W - 28, impactX));
-  if (Math.abs(targetX - enemyX) < 54) {
-    targetX = Math.max(28, Math.min(W - 28, enemyX + (targetX <= enemyX ? -54 : 54)));
-  }
-  let groundY = findGroundBelow(targetX, 0);
-  if (groundY === null) {
-    const safePoint = findSpawnPoint(targetX);
-    targetX = safePoint.x;
-    groundY = safePoint.y;
-  }
-  playerX = targetX;
-  playerFY = groundY;
+  const landing = findStableLanding(impactX, enemyX);
+  if (!landing) return false;
+  playerX = landing.x;
+  playerFY = landing.y;
+  playerFacing = Math.sign(enemyX - playerX) || playerFacing;
   playerFVY = 0;
   playerFalling = false;
   playerFallRot = 0;
+  cameraFocusX = playerX;
+  cameraFocusY = playerFY - 20;
   updateHUD();
+  return true;
 }
 
 function teleportEnemyToImpact(impactX) {
-  let targetX = Math.max(28, Math.min(W - 28, impactX));
-  if (Math.abs(targetX - playerX) < 54) {
-    targetX = Math.max(28, Math.min(W - 28, playerX + (targetX <= playerX ? -54 : 54)));
-  }
-  let groundY = findGroundBelow(targetX, 0);
-  if (groundY === null) {
-    const safePoint = findSpawnPoint(targetX);
-    targetX = safePoint.x;
-    groundY = safePoint.y;
-  }
-  enemyX = targetX;
-  enemyFY = groundY;
+  const landing = findStableLanding(impactX, playerX);
+  if (!landing) return false;
+  enemyX = landing.x;
+  enemyFY = landing.y;
   enemyFVY = 0;
   enemyFalling = false;
   enemyFallRot = 0;
+  cameraFocusX = enemyX;
+  cameraFocusY = enemyFY - 20;
+  return true;
 }
 
 function endShot(hit) {
