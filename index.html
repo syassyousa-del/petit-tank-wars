@@ -98,6 +98,11 @@
   #restartBtn:active { transform: translateY(0); }
   #mapLoadBtn { padding: 3px 10px; color: #ffd700; background: rgba(255,215,0,0.08); border: 1px solid rgba(255,215,0,0.4); border-radius: 4px; cursor: pointer; font: inherit; }
   #mapLoadBtn:hover { background: rgba(255,215,0,0.18); }
+  #itemBar { margin: 4px auto 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; color: #7a8aaa; }
+  .item-btn { padding: 4px 8px; color: #d9e5ff; background: rgba(16,26,52,0.9); border: 1px solid rgba(120,160,220,0.45); border-radius: 4px; cursor: pointer; font: inherit; }
+  .item-btn:hover:not(:disabled) { background: #1b2b50; }
+  .item-btn.active { color: #ffd700; border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.35); }
+  .item-btn:disabled { opacity: .45; cursor: default; }
 </style>
 </head>
 <body>
@@ -160,6 +165,7 @@
 
 <div id="controls">
   <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
+  <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="healItemBtn" type="button">💚 HP回復</button><button class="item-btn" id="pullItemBtn" type="button">🪙 カネカネ金庫砲</button><button class="item-btn" id="bikeItemBtn" type="button">🏍 HONGUDAバイク</button></div>
   <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">5.0秒</span></div>
 </div>
 </div>
@@ -213,6 +219,8 @@ let playerCharacter = 'bunny';
 let enemyTankColor = 'blue';
 let bunnyAttackActive = false;
 let bunnyAttackStartedAt = 0;
+let jumpShotArmed = false;
+let movementBoostUsed = false;
 const BUNNY_ATTACK_FRAME_MS = 250;
 let cameraFocusX = W / 2, cameraFocusY = H / 2, cameraHoldUntil = 0;
 let moveTimeRemaining = 5;
@@ -222,6 +230,7 @@ let playerFVY = 0, enemyFVY = 0;
 let playerFalling = false, enemyFalling = false;
 let playerFallRot = 0, enemyFallRot = 0;
 let turn, firing, projectile, explosions, gameOver, aiThinking;
+let turnTransitioning = false;
 let wind, stars, clouds;
 let enemyAngle = 45;
 let aiDots = 0, aiDotTick = 0;
@@ -452,6 +461,8 @@ function resetGame() {
   playerAngle = 0; playerPower = 50;
   playerFacing = 1;
   bunnyAttackActive = false;
+  jumpShotArmed = false;
+  movementBoostUsed = false;
   const pSpawn = findSpawnPoint(110);
   const eSpawn = findSpawnPoint(690);
   playerX = pSpawn.x; playerFY = pSpawn.y;
@@ -461,6 +472,7 @@ function resetGame() {
   playerFallRot = 0; enemyFallRot = 0;
   charging = false;
   turn = 'player'; firing = false; projectile = null;
+  turnTransitioning = false;
   explosions = []; gameOver = false; aiThinking = false;
   wind = (Math.random() - 0.5) * 0.04;
   updateHUD();
@@ -500,6 +512,22 @@ function updateHUD() {
   } else {
     badge.textContent = '敵のターン…'; badge.className = 'enemy';
   }
+  refreshItemButtons();
+}
+
+function refreshItemButtons() {
+  const playerCanAct = !gameOver && !firing && !turnTransitioning && !playerFalling && turn === 'player';
+  const jumpButton = document.getElementById('jumpItemBtn');
+  const healButton = document.getElementById('healItemBtn');
+  const pullButton = document.getElementById('pullItemBtn');
+  const bikeButton = document.getElementById('bikeItemBtn');
+  if (!jumpButton) return;
+  jumpButton.classList.toggle('active', jumpShotArmed);
+  jumpButton.setAttribute('aria-pressed', String(jumpShotArmed));
+  jumpButton.textContent = jumpShotArmed ? '🌀 ジャンプ弾 選択中' : '🌀 ジャンプ弾';
+  for (const button of [jumpButton, healButton, pullButton]) button.disabled = !playerCanAct;
+  bikeButton.disabled = !playerCanAct || movementBoostUsed;
+  bikeButton.textContent = movementBoostUsed ? '🏍 バイク使用済み' : '🏍 HONGUDAバイク';
 }
 
 // ============================
@@ -588,9 +616,12 @@ function firePlayer() {
   projectile = {
     x: pivotX + Math.cos(rad) * muzzleLength, y: pivotY + Math.sin(rad) * muzzleLength,
     vx: Math.cos(rad) * speed, vy: Math.sin(rad) * speed,
-    owner: 'player', shellType: document.getElementById('shellType').value, trail: []
+    owner: 'player', shellType: document.getElementById('shellType').value,
+    item: jumpShotArmed ? 'jump' : null, trail: []
   };
+  jumpShotArmed = false;
   firing = true;
+  refreshItemButtons();
 }
 
 function fireEnemy(angle, power) {
@@ -784,6 +815,11 @@ function updateProjectile() {
       cameraFocusX = projectile.x;
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
+      if (projectile.item === 'jump') {
+        teleportPlayerToImpact(projectile.x);
+        endShot(null);
+        return;
+      }
       const hy = hit === 'player' ? playerFY : enemyFY;
       const isAP = projectile.shellType === 'ap';
       deformTerrain(projectile.x, hy + 8, isAP ? 14 : 28);
@@ -800,6 +836,11 @@ function updateProjectile() {
       cameraFocusX = projectile.x;
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
+      if (projectile.item === 'jump') {
+        teleportPlayerToImpact(projectile.x);
+        endShot(null);
+        return;
+      }
       deformTerrain(projectile.x, projectile.y, projectile.shellType === 'ap' ? 16 : 32);
       createExplosion(projectile.x, projectile.y, false);
       endShot(null);
@@ -808,8 +849,27 @@ function updateProjectile() {
   }
 }
 
+function teleportPlayerToImpact(impactX) {
+  let targetX = Math.max(28, Math.min(W - 28, impactX));
+  if (Math.abs(targetX - enemyX) < 54) {
+    targetX = Math.max(28, Math.min(W - 28, enemyX + (targetX <= enemyX ? -54 : 54)));
+  }
+  let groundY = findGroundBelow(targetX, 0);
+  if (groundY === null) {
+    const safePoint = findSpawnPoint(targetX);
+    targetX = safePoint.x;
+    groundY = safePoint.y;
+  }
+  playerX = targetX;
+  playerFY = groundY;
+  playerFVY = 0;
+  playerFalling = false;
+  playerFallRot = 0;
+  updateHUD();
+}
+
 function endShot(hit) {
-  projectile = null; firing = false; updateHUD();
+  projectile = null; firing = false; turnTransitioning = true; updateHUD();
   if (playerHP <= 0 || enemyHP <= 0) {
     pendingTurnTimeout = setTimeout(() => {
       pendingTurnTimeout = null;
@@ -826,9 +886,11 @@ function endShot(hit) {
       return;
     }
     pendingTurnTimeout = null;
+    turnTransitioning = false;
     turn = turn === 'player' ? 'enemy' : 'player';
     if (turn === 'player') {
       moveTimeRemaining = 5;
+      movementBoostUsed = false;
       updateMoveTime();
     }
     wind = Math.max(-0.08, Math.min(0.08, wind + (Math.random() - 0.5) * 0.03));
@@ -1108,6 +1170,42 @@ document.getElementById('shellType').addEventListener('click', event => {
   const button = event.currentTarget;
   button.value = button.value === 'he' ? 'ap' : 'he';
   button.textContent = button.value === 'he' ? '榴弾' : '徹甲弾';
+});
+document.getElementById('jumpItemBtn').addEventListener('click', () => {
+  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  jumpShotArmed = !jumpShotArmed;
+  refreshItemButtons();
+});
+document.getElementById('healItemBtn').addEventListener('click', () => {
+  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  playerHP = Math.min(MAX_HP, playerHP + Math.ceil(MAX_HP * 0.5));
+  jumpShotArmed = false;
+  updateHUD();
+  endShot(null);
+});
+document.getElementById('pullItemBtn').addEventListener('click', () => {
+  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  const direction = Math.sign(enemyX - playerX) || 1;
+  const targetX = Math.max(28, Math.min(W - 28, playerX + direction * 72));
+  const groundY = findGroundBelow(targetX, 0);
+  if (groundY !== null) {
+    enemyX = targetX;
+    enemyFY = groundY;
+    enemyFVY = 0;
+    enemyFalling = false;
+    enemyFallRot = 0;
+  }
+  jumpShotArmed = false;
+  updateHUD();
+  endShot(null);
+});
+document.getElementById('bikeItemBtn').addEventListener('click', () => {
+  if (gameOver || firing || turnTransitioning || turn !== 'player' || movementBoostUsed) return;
+  moveTimeRemaining += 5;
+  movementBoostUsed = true;
+  jumpShotArmed = false;
+  updateMoveTime();
+  updateHUD();
 });
 document.getElementById('playerSelectBtn').addEventListener('click', event => {
   playerCharacter = playerCharacter === 'tank' ? 'bunny' : 'tank';
