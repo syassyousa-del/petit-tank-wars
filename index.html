@@ -222,6 +222,8 @@ let bunnyAttackActive = false;
 let bunnyAttackStartedAt = 0;
 let jumpShotArmed = false;
 let movementBoostUsed = false;
+let playerItemsUsed = { jump: false, heal: false, kanekane: false, bike: false };
+let enemyItemsUsed = { jump: false, heal: false, bike: false };
 const BUNNY_ATTACK_FRAME_MS = 250;
 let cameraFocusX = W / 2, cameraFocusY = H / 2, cameraHoldUntil = 0;
 const MOVE_TIME_PER_TURN = 1;
@@ -467,6 +469,8 @@ function resetGame() {
   bunnyAttackActive = false;
   jumpShotArmed = false;
   movementBoostUsed = false;
+  playerItemsUsed = { jump: false, heal: false, kanekane: false, bike: false };
+  enemyItemsUsed = { jump: false, heal: false, bike: false };
   swordSlash = null;
   protractorSide = null; protractorUntil = 0;
   const pSpawn = findSpawnPoint(110);
@@ -530,10 +534,14 @@ function refreshItemButtons() {
   if (!jumpButton) return;
   jumpButton.classList.toggle('active', jumpShotArmed);
   jumpButton.setAttribute('aria-pressed', String(jumpShotArmed));
-  jumpButton.textContent = jumpShotArmed ? '🌀 ジャンプ弾 選択中' : '🌀 ジャンプ弾';
-  for (const button of [jumpButton, healButton, kanekaneButton]) button.disabled = !playerCanAct;
-  bikeButton.disabled = !playerCanAct || movementBoostUsed;
-  bikeButton.textContent = movementBoostUsed ? '🏍 バイク使用済み' : '🏍 HONGUDAバイク';
+  jumpButton.textContent = playerItemsUsed.jump ? '🌀 ジャンプ弾 使用済み' : jumpShotArmed ? '🌀 ジャンプ弾 選択中' : '🌀 ジャンプ弾';
+  healButton.textContent = playerItemsUsed.heal ? '💚 HP回復 使用済み' : '💚 HP回復';
+  kanekaneButton.textContent = playerItemsUsed.kanekane ? '🗡️ カネカネ金庫 使用済み' : '🗡️ カネカネ金庫';
+  jumpButton.disabled = !playerCanAct || playerItemsUsed.jump;
+  healButton.disabled = !playerCanAct || playerItemsUsed.heal;
+  kanekaneButton.disabled = !playerCanAct || playerItemsUsed.kanekane;
+  bikeButton.disabled = !playerCanAct || playerItemsUsed.bike;
+  bikeButton.textContent = playerItemsUsed.bike ? '🏍 バイク使用済み' : '🏍 HONGUDAバイク';
 }
 
 // ============================
@@ -625,6 +633,7 @@ function firePlayer() {
     owner: 'player', shellType: document.getElementById('shellType').value,
     item: jumpShotArmed ? 'jump' : null, trail: []
   };
+  if (jumpShotArmed) playerItemsUsed.jump = true;
   jumpShotArmed = false;
   firing = true;
   refreshItemButtons();
@@ -711,7 +720,8 @@ function doAI() {
   pendingTurnTimeout = setTimeout(() => {
     pendingTurnTimeout = null;
     if (gameOver || enemyFalling) { aiThinking = false; return; }
-    if (enemyHP <= Math.ceil(MAX_HP * 0.5)) {
+    if (!enemyItemsUsed.heal && enemyHP <= Math.ceil(MAX_HP * 0.5)) {
+      enemyItemsUsed.heal = true;
       enemyHP = Math.min(MAX_HP, enemyHP + Math.ceil(MAX_HP * 0.5));
       aiThinking = false;
       updateHUD();
@@ -720,17 +730,20 @@ function doAI() {
     }
 
     const initialDistance = Math.abs(enemyX - playerX);
-    const useBike = initialDistance > 275 && Math.max(
+    const useBike = !enemyItemsUsed.bike && initialDistance > 275 && Math.max(
       getEnemySafeMoveDistance(-1, 180), getEnemySafeMoveDistance(1, 180)
     ) > 95;
     const move = chooseEnemyMove(useBike ? 180 : 90);
+    if (useBike && move.distance > 0) enemyItemsUsed.bike = true;
     animateEnemyMove(move.direction, move.distance, () => {
       pendingTurnTimeout = setTimeout(() => {
         pendingTurnTimeout = null;
         if (gameOver || enemyFalling) { aiThinking = false; return; }
         const aim = findEnemyAim();
         animateEnemyAim(aim.angle, () => {
-          fireEnemy(aim.angle, aim.power, aim.item);
+          const useJump = aim.item === 'jump' && !enemyItemsUsed.jump;
+          if (useJump) enemyItemsUsed.jump = true;
+          fireEnemy(aim.angle, aim.power, useJump ? 'jump' : null);
           aiThinking = false;
         });
       }, 350);
@@ -1439,19 +1452,20 @@ document.getElementById('shellType').addEventListener('click', event => {
   button.textContent = button.value === 'he' ? '榴弾' : '徹甲弾';
 });
 document.getElementById('jumpItemBtn').addEventListener('click', () => {
-  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  if (gameOver || firing || turnTransitioning || turn !== 'player' || playerItemsUsed.jump) return;
   jumpShotArmed = !jumpShotArmed;
   refreshItemButtons();
 });
 document.getElementById('healItemBtn').addEventListener('click', () => {
-  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  if (gameOver || firing || turnTransitioning || turn !== 'player' || playerItemsUsed.heal) return;
+  playerItemsUsed.heal = true;
   playerHP = Math.min(MAX_HP, playerHP + Math.ceil(MAX_HP * 0.5));
   jumpShotArmed = false;
   updateHUD();
   endShot(null);
 });
 document.getElementById('kanekaneItemBtn').addEventListener('click', event => {
-  if (gameOver || firing || turnTransitioning || turn !== 'player') return;
+  if (gameOver || firing || turnTransitioning || turn !== 'player' || playerItemsUsed.kanekane) return;
   if (Math.abs(enemyX - playerX) > KANEKANE_RANGE) {
     const button = event.currentTarget;
     const originalText = '🗡️ カネカネ金庫';
@@ -1461,14 +1475,16 @@ document.getElementById('kanekaneItemBtn').addEventListener('click', event => {
   }
   const direction = Math.sign(enemyX - playerX) || 1;
   swordSlash = { x: playerX + direction * 20, y: playerFY - 25, direction, startedAt: performance.now() };
+  playerItemsUsed.kanekane = true;
   enemyHP = Math.max(1, Math.ceil(enemyHP / 2));
   jumpShotArmed = false;
   updateHUD();
   endShot(null);
 });
 document.getElementById('bikeItemBtn').addEventListener('click', () => {
-  if (gameOver || firing || turnTransitioning || turn !== 'player' || movementBoostUsed) return;
+  if (gameOver || firing || turnTransitioning || turn !== 'player' || playerItemsUsed.bike) return;
   moveTimeRemaining += MOVE_TIME_PER_TURN;
+  playerItemsUsed.bike = true;
   movementBoostUsed = true;
   jumpShotArmed = false;
   updateMoveTime();
