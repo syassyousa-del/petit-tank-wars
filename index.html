@@ -234,6 +234,7 @@ let turn, firing, projectile, explosions, gameOver, aiThinking;
 let turnTransitioning = false;
 let wind, stars, clouds;
 let enemyAngle = 45;
+let protractorSide = null, protractorUntil = 0;
 let aiDots = 0, aiDotTick = 0;
 let charging = false, chargeStart = 0;
 let pendingTurnTimeout = null;
@@ -466,6 +467,7 @@ function resetGame() {
   jumpShotArmed = false;
   movementBoostUsed = false;
   swordSlash = null;
+  protractorSide = null; protractorUntil = 0;
   const pSpawn = findSpawnPoint(110);
   const eSpawn = findSpawnPoint(690);
   playerX = pSpawn.x; playerFY = pSpawn.y;
@@ -577,8 +579,8 @@ document.addEventListener('keydown', e => {
   if (e.target instanceof HTMLSelectElement) return;
   if (gameOver || firing || turn !== 'player') return;
   switch (e.key) {
-    case 'ArrowLeft':  playerAngle = Math.max(0,  playerAngle - 2); updateHUD(); e.preventDefault(); break;
-    case 'ArrowRight': playerAngle = Math.min(30, playerAngle + 2); updateHUD(); e.preventDefault(); break;
+    case 'ArrowLeft':  playerAngle = Math.max(0,  playerAngle - 2); showProtractor('player'); updateHUD(); e.preventDefault(); break;
+    case 'ArrowRight': playerAngle = Math.min(30, playerAngle + 2); showProtractor('player'); updateHUD(); e.preventDefault(); break;
     case 'a': case 'A': movePlayer(-3); e.preventDefault(); break;
     case 'd': case 'D': movePlayer(3);  e.preventDefault(); break;
     case ' ':
@@ -800,6 +802,7 @@ function animateEnemyAim(targetAngle, onComplete) {
   const startedAt = performance.now();
   const step = () => {
     if (gameOver || turn !== 'enemy') return;
+    showProtractor('enemy', duration + 650);
     const progress = Math.min(1, (performance.now() - startedAt) / duration);
     const eased = progress * progress * (3 - 2 * progress);
     enemyAngle = startAngle + delta * eased;
@@ -811,6 +814,67 @@ function animateEnemyAim(targetAngle, onComplete) {
     }
   };
   step();
+}
+
+function showProtractor(side, duration = 1100) {
+  protractorSide = side;
+  protractorUntil = performance.now() + duration;
+}
+
+function drawProtractor() {
+  if (!protractorSide || performance.now() > protractorUntil) return;
+  const isPlayer = protractorSide === 'player';
+  const x = isPlayer ? playerX : enemyX;
+  const y = isPlayer ? playerFY - 14 : enemyFY - 26;
+  const currentAngle = isPlayer ? playerAngle : enemyAngle;
+  const maxAngle = isPlayer ? 30 : 80;
+  const maxRad = maxAngle * Math.PI / 180;
+  const activeRad = Math.max(0, Math.min(maxRad, currentAngle * Math.PI / 180));
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(getTerrainSlope(x, isPlayer ? playerFY : enemyFY));
+  if (isPlayer) {
+    ctx.scale(playerFacing, 1);
+    ctx.translate(8, -18);
+  } else {
+    ctx.rotate(Math.PI);
+  }
+  ctx.fillStyle = 'rgba(90, 210, 255, 0.12)';
+  ctx.strokeStyle = 'rgba(135, 225, 255, 0.72)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  if (isPlayer) ctx.arc(0, 0, 54, -maxRad, 0);
+  else ctx.arc(0, 0, 54, 0, maxRad);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  for (let degree = 0; degree <= maxAngle; degree += 5) {
+    const rad = degree * Math.PI / 180;
+    const isMajor = degree % 10 === 0 || degree === maxAngle;
+    const inner = isMajor ? 45 : 49;
+    const a = isPlayer ? -rad : rad;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+    ctx.lineTo(Math.cos(a) * 57, Math.sin(a) * 57);
+    ctx.strokeStyle = isMajor ? 'rgba(215, 245, 255, 0.9)' : 'rgba(160, 220, 240, 0.55)';
+    ctx.lineWidth = isMajor ? 1.4 : 1;
+    ctx.stroke();
+    if (isMajor) {
+      ctx.save();
+      ctx.font = '8px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(225, 248, 255, 0.95)';
+      ctx.fillText(`${degree}°`, Math.cos(a) * 67, Math.sin(a) * 67);
+      ctx.restore();
+    }
+  }
+  const pointerAngle = isPlayer ? -activeRad : activeRad;
+  ctx.beginPath(); ctx.moveTo(0, 0);
+  ctx.lineTo(Math.cos(pointerAngle) * 49, Math.sin(pointerAngle) * 49);
+  ctx.strokeStyle = '#fff2a6'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff2a6'; ctx.fill();
+  ctx.restore();
 }
 
 // ============================
@@ -1352,6 +1416,7 @@ function gameLoop() {
   }
   drawStars(); drawMoon(); drawClouds(); drawTerrain();
   drawTank(playerX, true); drawTank(enemyX, false);
+  drawProtractor();
   drawSwordSlash();
   drawProjectile(); updateExplosions(); drawExplosions();
   drawAIThinking();
