@@ -75,8 +75,19 @@
   #powerHud { position: absolute; z-index: 5; bottom: 10px; left: 10px; width: auto; max-height: calc(100% - 20px); display: flex; align-items: flex-end; gap: 8px; pointer-events: none; }
   #mapScaleControl { margin-top: 2px; color: #7a8aaa; }
   #moveTimeValue { color: #ffd700; }
-  #mapScale { width: 130px; vertical-align: middle; accent-color: #ffd700; }
-  #mapScaleValue { display: inline-block; width: 38px; color: #ffd700; text-align: left; }
+  #setupOverlay { position: absolute; z-index: 8; inset: 3px; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(3,8,24,.76); backdrop-filter: blur(5px); }
+  #setupOverlay[hidden] { display: none; }
+  #setupCard { width: min(100%, 440px); padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; border: 1px solid rgba(255,215,0,.55); border-radius: 12px; background: rgba(8,18,44,.96); box-shadow: 0 10px 40px rgba(0,0,0,.55); text-align: center; }
+  #setupCard h2 { color: #ffd700; font-size: clamp(19px, 3vw, 27px); letter-spacing: 1px; }
+  #setupOptions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; }
+  #setupOptions label { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #aab7ce; font-size: 12px; }
+  #setupCard #playerSelectBtn, #setupCard #enemySelectBtn { min-width: 94px; padding: 6px 10px; color: #ffd700; background: #101a34; border: 1px solid rgba(255,215,0,.45); border-radius: 5px; cursor: pointer; font: inherit; }
+  #setupMapSize { width: min(300px, 72vw); accent-color: #ffd700; }
+  #setupMapValue { color: #ffd700; font-weight: 700; }
+  #setupStatus { min-height: 18px; color: #9fe8ff; font-size: 12px; }
+  #startGameBtn, #readyBtn { padding: 9px 22px; color: #07101b; background: linear-gradient(135deg, #ffd700, #ff9c00); border: 0; border-radius: 7px; cursor: pointer; font: inherit; font-weight: 800; }
+  #startGameBtn:disabled { opacity: .48; cursor: default; }
+  #readyBtn { color: #04150b; background: linear-gradient(135deg, #6bff9e, #13c96a); }
   #powerGauge {
     flex: 0 0 auto; width: 72px; height: min(246px, calc(52.5vw - 20px), calc(100vh - 32px)); padding: 7px 6px; background: rgba(0,0,0,0.72);
     border: 1px solid rgba(255,215,0,0.3); border-radius: 8px;
@@ -119,6 +130,20 @@
 
 <div id="gameContainer">
   <div id="gameViewport"><canvas id="gameCanvas" width="800" height="420"></canvas></div>
+  <div id="setupOverlay">
+    <div id="setupCard">
+      <h2>ゲーム準備</h2>
+      <div id="setupOptions">
+        <label>プレイヤー<button id="playerSelectBtn" type="button">🐰 うさぎ</button></label>
+        <label>敵タンク<button id="enemySelectBtn" type="button">🔵 青</button></label>
+      </div>
+      <label for="setupMapSize">MAPの大きさ <span id="setupMapValue">50%</span></label>
+      <input id="setupMapSize" type="range" min="40" max="160" step="5" value="50">
+      <div id="setupStatus">種類とMAPサイズを決めてください</div>
+      <button id="startGameBtn" type="button">▶ ゲームスタート</button>
+      <button id="readyBtn" type="button" hidden>準備完了</button>
+    </div>
+  </div>
   <div id="overlay">
     <div id="overlayMessage"></div>
     <div id="overlaySub"></div>
@@ -133,8 +158,6 @@
       </div>
     </div>
     <label id="shellPicker">弾種<button id="shellType" type="button" value="he">榴弾</button></label>
-    <label id="playerPicker">プレイヤー<button id="playerSelectBtn" type="button">🐰 うさぎ</button></label>
-    <label id="enemyPicker">敵タンク<button id="enemySelectBtn" type="button">🔵 青</button></label>
   </div>
   <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="kanekaneItemBtn" type="button" title="近距離（56px以内）で使用">🗡️ カネカネ金庫</button></div>
 </div>
@@ -173,7 +196,7 @@
 
 <div id="controls">
   <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
-  <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">1.0秒</span></div>
+  <div id="mapScaleControl">移動残り <span id="moveTimeValue">1.0秒</span></div>
 </div>
 <div id="onlineLobby">
   <button id="onlineToggleBtn" type="button">🌐 オンライン対戦</button>
@@ -274,6 +297,7 @@ let onlineMode = false, onlineRole = null, onlineRoomCode = '', onlineChannel = 
 let onlineSnapshotTimer = null, onlineSnapshotSeq = 0, lastOnlineSnapshotSeq = -1;
 let onlineLocalName = 'プレイヤー', onlineHostName = 'プレイヤー', onlineGuestName = '対戦相手';
 let remoteMoveTimer = null, remoteMoveDirection = 0;
+let gameStarted = false, onlineGuestReady = false, onlineGuestConnected = false, onlineLocalReady = false;
 let impactSerial = 0, lastHeardImpactSerial = 0;
 let onlineClientId = Math.random().toString(36).slice(2);
 let terrainSyncDirty = false;
@@ -682,12 +706,51 @@ function updateOnlineControls() {
   document.getElementById('createRoomBtn').disabled = onlineMode;
   document.getElementById('joinRoomBtn').disabled = onlineMode;
   document.getElementById('roomCodeInput').disabled = onlineMode;
-  document.getElementById('mapScale').disabled = onlineMode && onlineRole !== 'host';
+  document.getElementById('playerNameInput').disabled = onlineMode;
+  document.getElementById('setupMapSize').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('mapLoadBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('restartBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('playerSelectBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('enemySelectBtn').disabled = onlineMode && onlineRole !== 'host';
   document.getElementById('onlineToggleBtn').textContent = onlineMode ? `🌐 ルーム ${onlineRoomCode}` : '🌐 オンライン対戦';
+  updateSetupUI();
+}
+
+function markSetupChanged() {
+  if (onlineMode && onlineRole === 'host' && onlineGuestReady && !gameStarted) {
+    onlineGuestReady = false;
+    updateSetupUI();
+    sendOnlineState();
+  }
+}
+
+function updateSetupUI() {
+  const setup = document.getElementById('setupOverlay');
+  if (!setup) return;
+  setup.hidden = gameStarted;
+  const status = document.getElementById('setupStatus');
+  const startButton = document.getElementById('startGameBtn');
+  const readyButton = document.getElementById('readyBtn');
+  startButton.hidden = onlineMode && onlineRole === 'guest';
+  readyButton.hidden = !isOnlineGuest();
+  if (!onlineMode) {
+    status.textContent = '種類とMAPサイズを決めてください';
+    startButton.disabled = false;
+    readyButton.disabled = true;
+  } else if (onlineRole === 'host') {
+    status.textContent = !onlineGuestConnected
+      ? '相手の参加を待っています'
+      : onlineGuestReady ? '相手の準備ができました' : '相手の「準備完了」を待っています';
+    startButton.disabled = !onlineGuestConnected || !onlineGuestReady;
+    readyButton.disabled = true;
+  } else {
+    status.textContent = !onlineGuestConnected
+      ? 'ホストの参加を待っています'
+      : onlineLocalReady ? '準備完了。ホストの開始を待っています' : '設定を確認して「準備完了」を押してください';
+    startButton.disabled = true;
+    readyButton.disabled = onlineLocalReady || !onlineGuestConnected;
+    readyButton.textContent = onlineLocalReady ? '✓ 準備完了' : '準備完了';
+  }
 }
 
 function onlineSnapshot() {
@@ -699,6 +762,7 @@ function onlineSnapshot() {
     moveTimeRemaining, enemyMoveTimeRemaining, playerItemsUsed, enemyItemsUsed,
     impactSerial,
     onlineHostName, onlineGuestName,
+    gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
     protractorSide, protractorUntil,
     shellType: document.getElementById('shellType').value,
@@ -721,6 +785,8 @@ function sendOnlineState() {
 function applyOnlineState(state) {
   if (!onlineMode || onlineRole !== 'guest' || !state || state.seq <= lastOnlineSnapshotSeq) return;
   lastOnlineSnapshotSeq = state.seq;
+  const wasStarted = gameStarted;
+  const wasGuestReady = onlineGuestReady;
   playerHP = state.playerHP; enemyHP = state.enemyHP;
   playerAngle = state.playerAngle; enemyAngle = state.enemyAngle;
   playerPower = state.playerPower;
@@ -739,8 +805,17 @@ function applyOnlineState(state) {
   }
   onlineHostName = state.onlineHostName || 'プレイヤー';
   onlineGuestName = state.onlineGuestName || '対戦相手';
+  gameStarted = !!state.gameStarted;
+  onlineGuestReady = !!state.onlineGuestReady;
+  onlineGuestConnected = !!state.onlineGuestConnected;
+  terrainScale = Number.isFinite(state.terrainScale) ? state.terrainScale : terrainScale;
+  document.getElementById('setupMapSize').value = Math.round(terrainScale * 100);
+  document.getElementById('setupMapValue').textContent = Math.round(terrainScale * 100) + '%';
+  if ((wasStarted && !gameStarted) || (wasGuestReady && !onlineGuestReady && !gameStarted)) onlineLocalReady = false;
   jumpShotArmed = state.jumpShotArmed;
   playerCharacter = state.playerCharacter; enemyTankColor = state.enemyTankColor;
+  document.getElementById('playerSelectBtn').textContent = playerCharacter === 'tank' ? '🚜 タンク' : '🐰 うさぎ';
+  document.getElementById('enemySelectBtn').textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
   protractorSide = state.protractorSide; protractorUntil = state.protractorUntil;
   turn = state.turn; firing = state.firing; turnTransitioning = state.turnTransitioning;
   wind = state.wind; cameraFocusX = state.cameraFocusX; cameraFocusY = state.cameraFocusY; cameraHoldUntil = state.cameraHoldUntil;
@@ -771,6 +846,7 @@ function applyOnlineState(state) {
   }
   updateMoveTime();
   updateHUD();
+  updateSetupUI();
 }
 
 function moveEnemyManually(dx) {
@@ -793,6 +869,15 @@ function applyRemoteAction(action) {
     sendOnlineState();
     return;
   }
+  if (action.type === 'ready') {
+    if (!gameStarted && onlineGuestConnected) {
+      onlineGuestReady = !!action.ready;
+      updateSetupUI();
+      sendOnlineState();
+    }
+    return;
+  }
+  if (!gameStarted) return;
   if (gameOver || turnTransitioning || turn !== 'enemy' || firing) return;
   if (action.type === 'move') {
     moveEnemyManually(action.dx);
@@ -825,6 +910,10 @@ async function startOnlineRoom(role, code) {
   onlineMode = true;
   onlineRole = role;
   onlineRoomCode = code;
+  gameStarted = false;
+  onlineGuestReady = false;
+  onlineGuestConnected = false;
+  onlineLocalReady = false;
   const enteredName = document.getElementById('playerNameInput').value.trim().slice(0, 12) || 'プレイヤー';
   onlineLocalName = enteredName;
   if (role === 'host') onlineHostName = onlineLocalName;
@@ -844,8 +933,11 @@ async function startOnlineRoom(role, code) {
     .on('presence', { event: 'sync' }, () => {
       const count = Object.keys(onlineChannel.presenceState()).length;
       if (role === 'host') {
+        onlineGuestConnected = count > 1;
+        if (!onlineGuestConnected) onlineGuestReady = false;
         setOnlineStatus(count > 1 ? `対戦相手が参加 (${code})` : `相手を待っています (${code})`);
-        if (count > 1) sendOnlineState();
+        updateSetupUI();
+        sendOnlineState();
       }
     })
     .subscribe(async status => {
@@ -873,6 +965,10 @@ async function leaveOnlineRoom(reset = true) {
   onlineMode = false;
   onlineRole = null;
   onlineRoomCode = '';
+  gameStarted = false;
+  onlineGuestReady = false;
+  onlineGuestConnected = false;
+  onlineLocalReady = false;
   enemyJumpShotArmed = false;
   document.getElementById('onlinePanel').hidden = true;
   updateOnlineControls();
@@ -904,7 +1000,7 @@ function startRemoteMove(direction) {
 
 document.addEventListener('keydown', e => {
   if (e.target instanceof HTMLSelectElement) return;
-  if (gameOver || firing || !isLocalTurn()) return;
+  if (!gameStarted || gameOver || firing || !isLocalTurn()) return;
   const guest = isOnlineGuest();
   switch (e.key) {
     case 'ArrowLeft':
@@ -1759,7 +1855,7 @@ function drawWind() {
 // メインループ
 // ============================
 function gameLoop() {
-  if (!(onlineMode && onlineRole === 'guest')) {
+  if (gameStarted && !(onlineMode && onlineRole === 'guest')) {
     updateTankPhysics();
     if (firing) updateProjectile();
   }
@@ -1793,8 +1889,25 @@ function gameLoop() {
 // ============================
 document.getElementById('restartBtn').addEventListener('click', () => {
   if (onlineMode && onlineRole !== 'host') return;
+  gameStarted = false;
+  onlineGuestReady = false;
+  onlineLocalReady = false;
   resetGame();
+  updateSetupUI();
   if (onlineMode) sendOnlineState();
+});
+document.getElementById('startGameBtn').addEventListener('click', () => {
+  if (onlineMode && (onlineRole !== 'host' || !onlineGuestConnected || !onlineGuestReady)) return;
+  gameStarted = true;
+  resetGame();
+  updateSetupUI();
+  if (onlineMode) sendOnlineState();
+});
+document.getElementById('readyBtn').addEventListener('click', () => {
+  if (!isOnlineGuest() || !onlineGuestConnected || gameStarted || onlineLocalReady) return;
+  onlineLocalReady = true;
+  updateSetupUI();
+  sendRemoteAction({ type: 'ready', ready: true });
 });
 document.getElementById('onlineToggleBtn').addEventListener('click', () => {
   document.getElementById('onlinePanel').hidden = !document.getElementById('onlinePanel').hidden;
@@ -1857,17 +1970,20 @@ document.getElementById('playerSelectBtn').addEventListener('click', event => {
   if (isOnlineGuest()) return;
   playerCharacter = playerCharacter === 'tank' ? 'bunny' : 'tank';
   event.currentTarget.textContent = playerCharacter === 'tank' ? '🚜 タンク' : '🐰 うさぎ';
+  markSetupChanged();
 });
 document.getElementById('enemySelectBtn').addEventListener('click', event => {
   if (isOnlineGuest()) return;
   enemyTankColor = enemyTankColor === 'red' ? 'blue' : 'red';
   event.currentTarget.textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
+  markSetupChanged();
 });
-document.getElementById('mapScale').addEventListener('input', event => {
-  document.getElementById('mapScaleValue').textContent = event.target.value + '%';
+document.getElementById('setupMapSize').addEventListener('input', event => {
+  document.getElementById('setupMapValue').textContent = event.target.value + '%';
 });
-document.getElementById('mapScale').addEventListener('change', event => {
+document.getElementById('setupMapSize').addEventListener('change', event => {
   terrainScale = Number(event.target.value) / 100;
+  markSetupChanged();
   if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth) resetGame();
 });
 document.getElementById('mapFileInput').addEventListener('change', event => {
@@ -1877,6 +1993,7 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
   const objectUrl = URL.createObjectURL(file);
   nextTerrain.onload = () => {
     IMG_TERRAIN = nextTerrain;
+    markSetupChanged();
     resetGame();
     URL.revokeObjectURL(objectUrl);
     event.target.value = '';
