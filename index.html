@@ -248,6 +248,8 @@ const IMG_PROJECTILE_HE = loadImg('images/projectile_he.png');
 const IMG_PROJECTILE_AP = loadImg('images/projectile_ap.png');
 const impactAudio = new Audio('audio/explosion3.mp3');
 impactAudio.preload = 'auto';
+const swordAudio = new Audio('audio/sword_slash.mp3');
+swordAudio.preload = 'auto';
 const SVG_CLOUD       = loadImg('images/cloud.svg');
 const SVG_MOON        = loadImg('images/moon.svg');
 let IMG_TERRAIN       = loadImg(getSavedGameMap() || 'images/terrain_log.png?t=' + Date.now());
@@ -307,6 +309,7 @@ let remoteMoveTimer = null, remoteMoveDirection = 0;
 let gameStarted = false, onlineGuestReady = false, onlineGuestConnected = false, onlineLocalReady = false;
 let aiDifficulty = 'normal';
 let impactSerial = 0, lastHeardImpactSerial = 0;
+let swordSoundSerial = 0, lastHeardSwordSoundSerial = 0;
 let onlineClientId = Math.random().toString(36).slice(2);
 let terrainSyncDirty = false;
 let gameOverWinner = null, gameOverReason = '';
@@ -551,6 +554,8 @@ function resetGame() {
   terrainSyncDirty = onlineMode && onlineRole === 'host';
   impactSerial = 0;
   lastHeardImpactSerial = 0;
+  swordSoundSerial = 0;
+  lastHeardSwordSoundSerial = 0;
   playerHP = MAX_HP; enemyHP = MAX_HP;
   moveTimeRemaining = MOVE_TIME_PER_TURN;
   enemyMoveTimeRemaining = MOVE_TIME_PER_TURN;
@@ -704,6 +709,17 @@ function registerImpactSound() {
   playImpactSound();
 }
 
+function playSwordSound() {
+  const playback = swordAudio.cloneNode();
+  playback.volume = 0.85;
+  playback.play().catch(() => {});
+}
+
+function registerSwordSound() {
+  swordSoundSerial++;
+  playSwordSound();
+}
+
 function setOnlineStatus(message) {
   const status = document.getElementById('onlineStatus');
   if (status) status.textContent = message;
@@ -770,6 +786,7 @@ function onlineSnapshot() {
     playerFVY, enemyFVY, playerFalling, enemyFalling, playerFallRot, enemyFallRot,
     moveTimeRemaining, enemyMoveTimeRemaining, playerItemsUsed, enemyItemsUsed,
     impactSerial,
+    swordSoundSerial,
     onlineHostName, onlineGuestName,
     gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale, aiDifficulty,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
@@ -811,6 +828,11 @@ function applyOnlineState(state) {
     lastHeardImpactSerial = state.impactSerial;
     impactSerial = state.impactSerial;
     playImpactSound();
+  }
+  if (Number.isFinite(state.swordSoundSerial) && state.swordSoundSerial > lastHeardSwordSoundSerial) {
+    lastHeardSwordSoundSerial = state.swordSoundSerial;
+    swordSoundSerial = state.swordSoundSerial;
+    playSwordSound();
   }
   onlineHostName = state.onlineHostName || 'プレイヤー';
   onlineGuestName = state.onlineGuestName || '対戦相手';
@@ -907,6 +929,7 @@ function applyRemoteAction(action) {
     if (enemyItemsUsed.kanekane || Math.abs(enemyX - playerX) > KANEKANE_RANGE) return;
     enemyItemsUsed.kanekane = true;
     const direction = Math.sign(playerX - enemyX) || -1;
+    registerSwordSound();
     swordSlash = { x: enemyX + direction * 20, y: enemyFY - 25, direction, startedAt: performance.now() };
     playerHP = Math.max(1, Math.ceil(playerHP / 2));
     updateHUD();
@@ -1990,6 +2013,7 @@ document.getElementById('kanekaneItemBtn').addEventListener('click', event => {
     return;
   }
   const direction = Math.sign(enemyX - playerX) || 1;
+  registerSwordSound();
   swordSlash = { x: playerX + direction * 20, y: playerFY - 25, direction, startedAt: performance.now() };
   playerItemsUsed.kanekane = true;
   enemyHP = Math.max(1, Math.ceil(enemyHP / 2));
