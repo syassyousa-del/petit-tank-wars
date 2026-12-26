@@ -1128,6 +1128,11 @@ function teleportEnemyToImpact(impactX) {
 }
 
 function endShot(hit) {
+  if (!hit && projectile && projectile.item !== 'jump') {
+    cameraFocusX = projectile.x;
+    cameraFocusY = projectile.y;
+    cameraHoldUntil = Date.now() + 3000;
+  }
   projectile = null; firing = false; turnTransitioning = true; updateHUD();
   if (playerHP <= 0 || enemyHP <= 0) {
     pendingTurnTimeout = setTimeout(() => {
