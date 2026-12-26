@@ -252,6 +252,10 @@ const impactAudio = new Audio('audio/explosion3.mp3');
 impactAudio.preload = 'auto';
 const swordAudio = new Audio('audio/sword_slash.mp3');
 swordAudio.preload = 'auto';
+const gameBgmAudio = new Audio('audio/battle_ready.mp3');
+gameBgmAudio.preload = 'auto';
+gameBgmAudio.loop = true;
+gameBgmAudio.volume = 0.35;
 const SVG_CLOUD       = loadImg('images/cloud.svg');
 const SVG_MOON        = loadImg('images/moon.svg');
 let IMG_TERRAIN       = loadImg(getSavedGameMap() || 'images/terrain_log.png?t=' + Date.now());
@@ -602,6 +606,7 @@ function resetGame() {
 function triggerGameOver(winner, reason) {
   if (gameOver) return;
   gameOver = true;
+  stopGameBGM();
   gameOverWinner = winner;
   gameOverReason = reason;
   firing = false;
@@ -730,6 +735,17 @@ function playSwordSound() {
 function registerSwordSound() {
   swordSoundSerial++;
   playSwordSound();
+}
+
+function startGameBGM() {
+  if (!gameBgmAudio.paused) return;
+  gameBgmAudio.currentTime = 0;
+  gameBgmAudio.play().catch(() => {});
+}
+
+function stopGameBGM() {
+  gameBgmAudio.pause();
+  gameBgmAudio.currentTime = 0;
 }
 
 function setOnlineStatus(message) {
@@ -896,6 +912,8 @@ function applyOnlineState(state) {
   updateMoveTime();
   updateHUD();
   updateSetupUI();
+  if (!gameStarted || gameOver) stopGameBGM();
+  else if (!wasStarted) startGameBGM();
 }
 
 function moveEnemyManually(dx) {
@@ -1009,6 +1027,7 @@ async function startOnlineRoom(role, code) {
 
 async function leaveOnlineRoom(reset = true) {
   clearInterval(onlineSnapshotTimer);
+  stopGameBGM();
   onlineSnapshotTimer = null;
   if (onlineChannel) await onlineChannel.unsubscribe();
   onlineChannel = null;
@@ -1959,6 +1978,7 @@ function gameLoop() {
 // ============================
 document.getElementById('restartBtn').addEventListener('click', () => {
   if (onlineMode && onlineRole !== 'host') return;
+  stopGameBGM();
   gameStarted = false;
   onlineGuestReady = false;
   onlineLocalReady = false;
@@ -1970,6 +1990,7 @@ document.getElementById('startGameBtn').addEventListener('click', () => {
   if (onlineMode && (onlineRole !== 'host' || !onlineGuestConnected || !onlineGuestReady)) return;
   gameStarted = true;
   resetGame();
+  startGameBGM();
   updateSetupUI();
   if (onlineMode) sendOnlineState();
 });
