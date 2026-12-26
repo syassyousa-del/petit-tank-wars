@@ -624,7 +624,7 @@ function firePlayer() {
   refreshItemButtons();
 }
 
-function fireEnemy(angle, power) {
+function fireEnemy(angle, power, item = null) {
   if (gameOver || enemyFalling) return;
   const slope = getTerrainSlope(enemyX, enemyFY);
   const rad   = -(Math.PI - angle * Math.PI / 180) + slope;
@@ -632,7 +632,7 @@ function fireEnemy(angle, power) {
   projectile = {
     x: enemyX + Math.cos(rad) * 36, y: (enemyFY - 26) + Math.sin(rad) * 36,
     vx: Math.cos(rad) * speed, vy: Math.sin(rad) * speed,
-    owner: 'enemy', shellType: Math.random() < 0.5 ? 'he' : 'ap', trail: []
+    owner: 'enemy', shellType: Math.random() < 0.5 ? 'he' : 'ap', item, trail: []
   };
   firing = true;
 }
@@ -663,19 +663,22 @@ function getEnemySafeMoveDistance(direction, maxDistance = 120) {
   return safeDistance;
 }
 
-function chooseEnemyMove() {
+function chooseEnemyMove(maxDistance = 90) {
   const towardPlayer = enemyX > playerX ? -1 : 1;
   const awayFromPlayer = -towardPlayer;
   const distance = Math.abs(enemyX - playerX);
-  const towardSpace = getEnemySafeMoveDistance(towardPlayer);
-  const awaySpace = getEnemySafeMoveDistance(awayFromPlayer);
+  const towardSpace = getEnemySafeMoveDistance(towardPlayer, maxDistance);
+  const awaySpace = getEnemySafeMoveDistance(awayFromPlayer, maxDistance);
   let direction = towardPlayer;
   if (distance < 235 && awaySpace >= 30) direction = awayFromPlayer;
   else if (towardSpace < 30 && awaySpace >= 30) direction = awayFromPlayer;
   else if (distance >= 235 && distance <= 340 && awaySpace >= 30 && Math.random() < 0.35) direction = awayFromPlayer;
   const safeDistance = direction === towardPlayer ? towardSpace : awaySpace;
   if (safeDistance < 30) return { direction: 0, distance: 0 };
-  return { direction, distance: Math.min(safeDistance, 36 + Math.floor(Math.random() * 55)) };
+  const desiredDistance = maxDistance > 90
+    ? 72 + Math.floor(Math.random() * 78)
+    : 36 + Math.floor(Math.random() * 55);
+  return { direction, distance: Math.min(safeDistance, desiredDistance) };
 }
 
 function animateEnemyMove(direction, distance, onComplete) {
@@ -702,7 +705,27 @@ function doAI() {
   pendingTurnTimeout = setTimeout(() => {
     pendingTurnTimeout = null;
     if (gameOver || enemyFalling) { aiThinking = false; return; }
-    const move = chooseEnemyMove();
+    if (enemyHP <= Math.ceil(MAX_HP * 0.5)) {
+      enemyHP = Math.min(MAX_HP, enemyHP + Math.ceil(MAX_HP * 0.5));
+      aiThinking = false;
+      updateHUD();
+      endShot(null);
+      return;
+    }
+
+    const initialDistance = Math.abs(enemyX - playerX);
+    if (initialDistance > 455) {
+      pullPlayerTowardEnemy();
+      aiThinking = false;
+      updateHUD();
+      endShot(null);
+      return;
+    }
+
+    const useBike = initialDistance > 275 && Math.max(
+      getEnemySafeMoveDistance(-1, 180), getEnemySafeMoveDistance(1, 180)
+    ) > 95;
+    const move = chooseEnemyMove(useBike ? 180 : 90);
     animateEnemyMove(move.direction, move.distance, () => {
       pendingTurnTimeout = setTimeout(() => {
         pendingTurnTimeout = null;
@@ -711,11 +734,51 @@ function doAI() {
         const power = Math.min(100, Math.max(20, dist * 0.13 + (Math.random() * 22 - 11)));
         const angle = Math.min(80,  Math.max(20, 30 + Math.random() * 45));
         enemyAngle  = angle;
-        fireEnemy(angle, power);
+        const jumpShell = dist > 175 && isEnemyShotBlocked(angle, power);
+        fireEnemy(angle, power, jumpShell ? 'jump' : null);
         aiThinking = false;
       }, 350);
     });
   }, 500);
+}
+
+function isEnemyShotBlocked(angle, power) {
+  const slope = getTerrainSlope(enemyX, enemyFY);
+  const rad = -(Math.PI - angle * Math.PI / 180) + slope;
+  let x = enemyX + Math.cos(rad) * 36;
+  let y = enemyFY - 26 + Math.sin(rad) * 36;
+  let vx = Math.cos(rad) * power * 0.156;
+  let vy = Math.sin(rad) * power * 0.156;
+  for (let frame = 0; frame < 150; frame++) {
+    vx += wind;
+    vy += PROJECTILE_GRAVITY;
+    x += vx;
+    y += vy;
+    if (x <= playerX + 20) return false;
+    if (isSolid(x, y)) return true;
+    if (y > H || x < -20) return false;
+  }
+  return false;
+}
+
+function pullPlayerTowardEnemy() {
+  const direction = Math.sign(playerX - enemyX) || -1;
+  const targetX = Math.max(28, Math.min(W - 28, enemyX + direction * 72));
+  if (Math.abs(targetX - enemyX) < 52) return;
+  let groundY = findGroundBelow(targetX, 0);
+  let landingX = targetX;
+  if (groundY === null) {
+    const safePoint = findSpawnPoint(targetX);
+    landingX = safePoint.x;
+    groundY = safePoint.y;
+    if (Math.abs(landingX - enemyX) < 52) return;
+  }
+  playerX = landingX;
+  playerFY = groundY;
+  playerFVY = 0;
+  playerFalling = false;
+  playerFallRot = 0;
+  playerFacing = Math.sign(enemyX - playerX) || playerFacing;
 }
 
 // ============================
@@ -879,7 +942,8 @@ function updateProjectile() {
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
       if (projectile.item === 'jump') {
-        teleportPlayerToImpact(projectile.x);
+        if (projectile.owner === 'player') teleportPlayerToImpact(projectile.x);
+        else teleportEnemyToImpact(projectile.x);
         endShot(null);
         return;
       }
@@ -900,7 +964,8 @@ function updateProjectile() {
       cameraFocusY = projectile.y;
       cameraHoldUntil = Date.now() + 3000;
       if (projectile.item === 'jump') {
-        teleportPlayerToImpact(projectile.x);
+        if (projectile.owner === 'player') teleportPlayerToImpact(projectile.x);
+        else teleportEnemyToImpact(projectile.x);
         endShot(null);
         return;
       }
@@ -929,6 +994,24 @@ function teleportPlayerToImpact(impactX) {
   playerFalling = false;
   playerFallRot = 0;
   updateHUD();
+}
+
+function teleportEnemyToImpact(impactX) {
+  let targetX = Math.max(28, Math.min(W - 28, impactX));
+  if (Math.abs(targetX - playerX) < 54) {
+    targetX = Math.max(28, Math.min(W - 28, playerX + (targetX <= playerX ? -54 : 54)));
+  }
+  let groundY = findGroundBelow(targetX, 0);
+  if (groundY === null) {
+    const safePoint = findSpawnPoint(targetX);
+    targetX = safePoint.x;
+    groundY = safePoint.y;
+  }
+  enemyX = targetX;
+  enemyFY = groundY;
+  enemyFVY = 0;
+  enemyFalling = false;
+  enemyFallRot = 0;
 }
 
 function endShot(hit) {
