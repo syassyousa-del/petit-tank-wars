@@ -818,8 +818,8 @@ function applyOnlineState(state) {
   onlineGuestReady = !!state.onlineGuestReady;
   onlineGuestConnected = !!state.onlineGuestConnected;
   terrainScale = Number.isFinite(state.terrainScale) ? state.terrainScale : terrainScale;
-  aiDifficulty = state.aiDifficulty === 'easy' ? 'easy' : 'normal';
-  document.getElementById('difficultyBtn').textContent = aiDifficulty === 'easy' ? '🟢 イージー' : '🟠 ノーマル';
+  aiDifficulty = ['easy', 'strong'].includes(state.aiDifficulty) ? state.aiDifficulty : 'normal';
+  document.getElementById('difficultyBtn').textContent = difficultyLabel(aiDifficulty);
   document.getElementById('setupMapSize').value = Math.round(terrainScale * 100);
   document.getElementById('setupMapValue').textContent = Math.round(terrainScale * 100) + '%';
   if ((wasStarted && !gameStarted) || (wasGuestReady && !onlineGuestReady && !gameStarted)) onlineLocalReady = false;
@@ -1245,11 +1245,17 @@ function findEnemyAim() {
 
 function applyDifficultyToAim(aim) {
   if (!aim.directHit) return aim;
-  const hitChance = aiDifficulty === 'easy' ? 0.25 : 0.5;
+  const hitChance = aiDifficulty === 'strong' ? 1 : aiDifficulty === 'easy' ? 0.25 : 0.5;
   if (Math.random() < hitChance) return aim;
   const offset = 12 + Math.random() * 8;
   const direction = aim.angle < 18 ? 1 : aim.angle > 66 ? -1 : (Math.random() < 0.5 ? -1 : 1);
   return { ...aim, angle: Math.max(4, Math.min(80, aim.angle + direction * offset)), item: null, directHit: false };
+}
+
+function difficultyLabel(difficulty) {
+  if (difficulty === 'strong') return '🔴 つよ！';
+  if (difficulty === 'easy') return '🟢 イージー';
+  return '🟠 ノーマル';
 }
 
 function animateEnemyAim(targetAngle, onComplete) {
@@ -2005,8 +2011,8 @@ document.getElementById('enemySelectBtn').addEventListener('click', event => {
 });
 document.getElementById('difficultyBtn').addEventListener('click', event => {
   if (onlineMode) return;
-  aiDifficulty = aiDifficulty === 'normal' ? 'easy' : 'normal';
-  event.currentTarget.textContent = aiDifficulty === 'easy' ? '🟢 イージー' : '🟠 ノーマル';
+  aiDifficulty = aiDifficulty === 'normal' ? 'easy' : aiDifficulty === 'easy' ? 'strong' : 'normal';
+  event.currentTarget.textContent = difficultyLabel(aiDifficulty);
 });
 document.getElementById('setupMapSize').addEventListener('input', event => {
   document.getElementById('setupMapValue').textContent = event.target.value + '%';
