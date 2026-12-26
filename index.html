@@ -111,6 +111,29 @@
   #mapLoadBtn { padding: 3px 10px; color: #ffd700; background: rgba(255,215,0,0.08); border: 1px solid rgba(255,215,0,0.4); border-radius: 4px; cursor: pointer; font: inherit; }
   #mapLoadBtn:hover { background: rgba(255,215,0,0.18); }
   #itemBar { position: absolute; z-index: 6; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: #7a8aaa; pointer-events: auto; }
+  #touchControls { display: none; width: min(96vw, 1200px); justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; touch-action: none; }
+  .touch-group { display: flex; gap: 7px; align-items: center; }
+  .touch-control { min-width: 52px; min-height: 48px; padding: 6px 10px; color: #d9e5ff; background: rgba(16,26,52,.95); border: 1px solid rgba(120,180,255,.55); border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; touch-action: none; }
+  #touchFireBtn { min-width: 124px; color: #10101a; background: linear-gradient(135deg,#ffd700,#ff8c00); border-color: #ffe066; }
+  .touch-control:active { transform: scale(.96); filter: brightness(1.15); }
+  @media (pointer: coarse), (max-width: 700px) {
+    #touchControls { display: flex; }
+    #keyboardHelp { display: none; }
+    #controls { line-height: 1.8; }
+    #hud { padding: 8px 10px; gap: 5px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+    #hud > .hud-block.left { grid-column: 1; grid-row: 1; }
+    #hud > .hud-block.right { grid-column: 2; grid-row: 1; }
+    #hud > .hud-block[style*="gap:24px"] { grid-column: 1 / -1; grid-row: 2; }
+    #hud .hud-divider { display: none; }
+    .hp-bar-wrap { width: clamp(48px, 15vw, 100px); }
+    .hp-row { gap: 4px; }
+    .hud-label { letter-spacing: .5px; }
+    .hud-value { font-size: 18px; }
+    .hud-block[style*="gap:24px"] { gap: 8px !important; }
+    #turnBadge { font-size: 10px; padding: 5px 8px; }
+    #setupOverlay { overflow-y: auto; align-items: flex-start; }
+    #setupCard { margin: auto 0; padding: 12px; gap: 8px; }
+  }
   .item-btn { padding: 4px 8px; color: #d9e5ff; background: rgba(16,26,52,0.9); border: 1px solid rgba(120,160,220,0.45); border-radius: 4px; cursor: pointer; font: inherit; }
   .item-btn:hover:not(:disabled) { background: #1b2b50; }
   .item-btn.active { color: #ffd700; border-color: #ffd700; box-shadow: 0 0 8px rgba(255,215,0,.35); }
@@ -198,8 +221,19 @@
 </div>
 
 <div id="controls">
-  <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
+  <span id="keyboardHelp"><kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　</span><button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
   <div id="mapScaleControl">移動残り <span id="moveTimeValue">1.0秒</span></div>
+</div>
+<div id="touchControls" aria-label="タッチ操作">
+  <div class="touch-group">
+    <button id="touchMoveLeft" class="touch-control" type="button" aria-label="左へ移動">◀ 移動</button>
+    <button id="touchMoveRight" class="touch-control" type="button" aria-label="右へ移動">移動 ▶</button>
+  </div>
+  <div class="touch-group">
+    <button id="touchAimDown" class="touch-control" type="button" aria-label="砲身を下げる">角度 −</button>
+    <button id="touchAimUp" class="touch-control" type="button" aria-label="砲身を上げる">角度 ＋</button>
+  </div>
+  <button id="touchFireBtn" class="touch-control" type="button">発射（長押し）</button>
 </div>
 <div id="onlineLobby">
   <button id="onlineToggleBtn" type="button">🌐 オンライン対戦</button>
@@ -312,6 +346,8 @@ let onlineMode = false, onlineRole = null, onlineRoomCode = '', onlineChannel = 
 let onlineSnapshotTimer = null, onlineSnapshotSeq = 0, lastOnlineSnapshotSeq = -1;
 let onlineLocalName = 'プレイヤー', onlineHostName = 'プレイヤー', onlineGuestName = '対戦相手';
 let remoteMoveTimer = null, remoteMoveDirection = 0;
+let localMoveTimer = null, localMoveDirection = 0;
+let touchAimTimer = null;
 let gameStarted = false, onlineGuestReady = false, onlineGuestConnected = false, onlineLocalReady = false;
 let aiDifficulty = 'normal';
 let impactSerial = 0, lastHeardImpactSerial = 0;
@@ -657,6 +693,7 @@ function updateHUD() {
     badge.textContent = onlineMode ? '相手のターン…' : '敵のターン…'; badge.className = 'enemy';
   }
   refreshItemButtons();
+  refreshTouchControls();
 }
 
 function refreshItemButtons() {
@@ -672,6 +709,16 @@ function refreshItemButtons() {
   kanekaneButton.textContent = itemsUsed.kanekane ? '🗡️ カネカネ金庫 使用済み' : '🗡️ カネカネ金庫';
   jumpButton.disabled = !playerCanAct || itemsUsed.jump;
   kanekaneButton.disabled = !playerCanAct || itemsUsed.kanekane;
+}
+
+function refreshTouchControls() {
+  const canAct = gameStarted && !gameOver && !firing && !turnTransitioning && isLocalTurn();
+  ['touchMoveLeft', 'touchMoveRight', 'touchAimDown', 'touchAimUp'].forEach(id => {
+    const button = document.getElementById(id);
+    if (button) button.disabled = !canAct || localTankFalling();
+  });
+  const fireButton = document.getElementById('touchFireBtn');
+  if (fireButton) fireButton.disabled = !canAct || localTankFalling();
 }
 
 // ============================
@@ -883,6 +930,7 @@ function applyOnlineState(state) {
   document.getElementById('enemySelectBtn').textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
   protractorSide = state.protractorSide; protractorUntil = state.protractorUntil;
   turn = state.turn; firing = state.firing; turnTransitioning = state.turnTransitioning;
+  if (firing || !isLocalTurn()) stopTouchMovement();
   wind = state.wind; cameraFocusX = state.cameraFocusX; cameraFocusY = state.cameraFocusY; cameraHoldUntil = state.cameraHoldUntil;
   gameOver = state.gameOver; gameOverWinner = state.gameOverWinner; gameOverReason = state.gameOverReason;
   projectile = state.projectile ? JSON.parse(JSON.stringify(state.projectile)) : null;
@@ -1057,6 +1105,17 @@ function stopRemoteMove() {
   remoteMoveDirection = 0;
 }
 
+function stopLocalMove() {
+  clearInterval(localMoveTimer);
+  localMoveTimer = null;
+  localMoveDirection = 0;
+}
+
+function stopTouchMovement() {
+  stopRemoteMove();
+  stopLocalMove();
+}
+
 function startRemoteMove(direction) {
   if (!isOnlineGuest() || !isLocalTurn() || gameOver || firing || turnTransitioning || enemyFalling) return;
   if (remoteMoveDirection === direction && remoteMoveTimer) return;
@@ -1067,48 +1126,83 @@ function startRemoteMove(direction) {
   remoteMoveTimer = setInterval(sendStep, 60);
 }
 
+function startLocalMove(direction) {
+  if (isOnlineGuest() || !gameStarted || !isLocalTurn() || gameOver || firing || turnTransitioning || playerFalling) return;
+  if (localMoveDirection === direction && localMoveTimer) return;
+  stopLocalMove();
+  localMoveDirection = direction;
+  const moveStep = () => movePlayer(direction * 4);
+  moveStep();
+  localMoveTimer = setInterval(moveStep, 55);
+}
+
+function adjustLocalAim(delta) {
+  if (!gameStarted || gameOver || firing || turnTransitioning || !isLocalTurn()) return;
+  if (isOnlineGuest()) {
+    sendRemoteAction({ type: 'aim', delta });
+    return;
+  }
+  playerAngle = Math.max(0, Math.min(30, playerAngle + delta));
+  showProtractor('player');
+  updateHUD();
+}
+
+function startCharging() {
+  if (!gameStarted || gameOver || firing || !isLocalTurn() || localTankFalling()) return;
+  if (charging) return;
+  stopTouchMovement();
+  charging = true;
+  chargeStart = Date.now();
+}
+
+function cancelCharging() {
+  charging = false;
+}
+
+function releaseChargedShot() {
+  if (!charging) return;
+  charging = false;
+  if (!gameStarted || firing || gameOver || !isLocalTurn()) return;
+  const power = Math.min(100, Math.max(10, Math.round((Date.now() - chargeStart) / 20)));
+  if (isOnlineGuest()) {
+    enemyPower = power;
+    const item = enemyJumpShotArmed ? 'jump' : null;
+    if (item) { enemyItemsUsed.jump = true; enemyJumpShotArmed = false; }
+    sendRemoteAction({ type: 'fire', angle: enemyAngle, power, shellType: document.getElementById('shellType').value, item });
+    updateHUD();
+    return;
+  }
+  playerPower = power;
+  updateHUD();
+  firePlayer();
+}
+
 document.addEventListener('keydown', e => {
   if (e.target instanceof HTMLSelectElement) return;
   if (!gameStarted || gameOver || firing || !isLocalTurn()) return;
   const guest = isOnlineGuest();
   switch (e.key) {
     case 'ArrowLeft':
-      if (guest) sendRemoteAction({ type: 'aim', delta: -2 });
-      else { playerAngle = Math.max(0, playerAngle - 2); showProtractor('player'); updateHUD(); }
+      adjustLocalAim(-2);
       e.preventDefault(); break;
     case 'ArrowRight':
-      if (guest) sendRemoteAction({ type: 'aim', delta: 2 });
-      else { playerAngle = Math.min(30, playerAngle + 2); showProtractor('player'); updateHUD(); }
+      adjustLocalAim(2);
       e.preventDefault(); break;
     case 'a': case 'A': if (guest) startRemoteMove(-1); else movePlayer(-3); e.preventDefault(); break;
     case 'd': case 'D': if (guest) startRemoteMove(1); else movePlayer(3); e.preventDefault(); break;
     case ' ':
       e.preventDefault();
-      if (!charging && !localTankFalling()) { charging = true; chargeStart = Date.now(); }
+      startCharging();
       break;
   }
 });
 
 document.addEventListener('keyup', e => {
   if (isOnlineGuest() && (e.key === 'a' || e.key === 'A' || e.key === 'd' || e.key === 'D')) stopRemoteMove();
-  if (e.key === ' ' && charging && !firing && !gameOver && isLocalTurn()) {
-    e.preventDefault();
-    const power = Math.min(100, Math.max(10, Math.round((Date.now() - chargeStart) / 20)));
-    charging = false;
-    if (isOnlineGuest()) {
-      enemyPower = power;
-      const item = enemyJumpShotArmed ? 'jump' : null;
-      if (item) { enemyItemsUsed.jump = true; enemyJumpShotArmed = false; }
-      sendRemoteAction({ type: 'fire', angle: enemyAngle, power, shellType: document.getElementById('shellType').value, item });
-      updateHUD();
-      return;
-    }
-    playerPower = power;
-    updateHUD();
-    firePlayer();
-  }
+  if (e.key === ' ') { e.preventDefault(); releaseChargedShot(); }
 });
-window.addEventListener('blur', stopRemoteMove);
+window.addEventListener('blur', stopTouchMovement);
+window.addEventListener('blur', () => { clearInterval(touchAimTimer); touchAimTimer = null; });
 
 // ============================
 // 発射
@@ -1999,6 +2093,56 @@ document.getElementById('readyBtn').addEventListener('click', () => {
   onlineLocalReady = true;
   updateSetupUI();
   sendRemoteAction({ type: 'ready', ready: true });
+});
+function bindTouchMoveButton(id, direction) {
+  const button = document.getElementById(id);
+  button.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    try { button.setPointerCapture(event.pointerId); } catch (_) {}
+    if (isOnlineGuest()) startRemoteMove(direction);
+    else startLocalMove(direction);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => {
+    button.addEventListener(type, event => { event.preventDefault(); stopTouchMovement(); });
+  });
+}
+bindTouchMoveButton('touchMoveLeft', -1);
+bindTouchMoveButton('touchMoveRight', 1);
+function bindTouchAimButton(id, delta) {
+  const button = document.getElementById(id);
+  const stopAiming = () => { clearInterval(touchAimTimer); touchAimTimer = null; };
+  button.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    try { button.setPointerCapture(event.pointerId); } catch (_) {}
+    stopAiming();
+    adjustLocalAim(delta);
+    touchAimTimer = setInterval(() => adjustLocalAim(delta), 110);
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => {
+    button.addEventListener(type, event => { event.preventDefault(); stopAiming(); });
+  });
+}
+bindTouchAimButton('touchAimDown', -2);
+bindTouchAimButton('touchAimUp', 2);
+const touchFireButton = document.getElementById('touchFireBtn');
+touchFireButton.addEventListener('pointerdown', event => {
+  event.preventDefault();
+  try { touchFireButton.setPointerCapture(event.pointerId); } catch (_) {}
+  startCharging();
+});
+touchFireButton.addEventListener('pointerup', event => {
+  event.preventDefault();
+  releaseChargedShot();
+});
+touchFireButton.addEventListener('pointercancel', cancelCharging);
+window.addEventListener('blur', cancelCharging);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    stopTouchMovement();
+    clearInterval(touchAimTimer);
+    touchAimTimer = null;
+    cancelCharging();
+  }
 });
 document.getElementById('onlineToggleBtn').addEventListener('click', () => {
   document.getElementById('onlinePanel').hidden = !document.getElementById('onlinePanel').hidden;
