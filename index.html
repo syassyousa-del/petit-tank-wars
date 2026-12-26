@@ -1104,6 +1104,11 @@ function getSafeEnemyGround(x, previousGroundY) {
   return groundY;
 }
 
+function getWindAcceleration(horizontalVelocity) {
+  const isHeadwind = wind !== 0 && horizontalVelocity * wind < 0;
+  return wind * (isHeadwind ? 0.5 : 1);
+}
+
 function getEnemySafeMoveDistance(direction, maxDistance = 120) {
   let safeDistance = 0;
   let previousGroundY = enemyFY;
@@ -1194,7 +1199,7 @@ function findEnemyAim() {
       let directHit = false;
 
       for (let frame = 0; frame < 150; frame++) {
-        vx += wind;
+        vx += getWindAcceleration(vx);
         vy += PROJECTILE_GRAVITY;
         for (let sub = 0; sub < 4; sub++) {
           x += vx / 4;
@@ -1457,7 +1462,7 @@ function updateProjectile() {
   projectile.trail.push({ x: projectile.x, y: projectile.y });
   if (projectile.trail.length > 22) projectile.trail.shift();
 
-  projectile.vx += wind;
+  projectile.vx += getWindAcceleration(projectile.vx);
   projectile.vy += PROJECTILE_GRAVITY;
 
   // 薄い浮島をすり抜けないようサブステップで衝突判定
