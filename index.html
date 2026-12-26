@@ -579,7 +579,7 @@ function firePlayer() {
   const slope = getTerrainSlope(playerX, playerFY);
   const angleRad = playerAngle * Math.PI / 180;
   const rad = (playerFacing > 0 ? -angleRad : Math.PI + angleRad) + slope;
-  const speed = playerPower * 0.11;
+  const speed = playerPower * 0.156;
   const localPivotX = playerCharacter === 'bunny' ? playerFacing * 14 : playerFacing * 8;
   const localPivotY = playerCharacter === 'bunny' ? -22 : -18;
   const pivotX = playerX + localPivotX * Math.cos(slope) - localPivotY * Math.sin(slope);
@@ -597,7 +597,7 @@ function fireEnemy(angle, power) {
   if (gameOver || enemyFalling) return;
   const slope = getTerrainSlope(enemyX, enemyFY);
   const rad   = -(Math.PI - angle * Math.PI / 180) + slope;
-  const speed = power * 0.11;
+  const speed = power * 0.156;
   projectile = {
     x: enemyX + Math.cos(rad) * 36, y: (enemyFY - 26) + Math.sin(rad) * 36,
     vx: Math.cos(rad) * speed, vy: Math.sin(rad) * speed,
