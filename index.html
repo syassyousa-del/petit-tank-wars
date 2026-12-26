@@ -166,7 +166,7 @@
 <div id="controls">
   <kbd>A</kbd><kbd>D</kbd> 移動　<kbd>←</kbd><kbd>→</kbd> 角度　<kbd>Space</kbd>長押し→離して発射　<button id="mapLoadBtn" type="button">📂 MAPを読み込み</button><input id="mapFileInput" type="file" accept="image/png,image/*" hidden>　<a href="editor.html" style="color:#ffd700;text-decoration:none;border:1px solid rgba(255,215,0,0.4);padding:2px 8px;border-radius:4px;">🗺 マップエディター</a>
   <div id="itemBar"><span>アイテム</span><button class="item-btn" id="jumpItemBtn" type="button" aria-pressed="false">🌀 ジャンプ弾</button><button class="item-btn" id="healItemBtn" type="button">💚 HP回復</button><button class="item-btn" id="kanekaneItemBtn" type="button" title="近距離（56px以内）で使用">🗡️ カネカネ金庫</button><button class="item-btn" id="bikeItemBtn" type="button">🏍 HONGUDAバイク</button></div>
-  <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">5.0秒</span></div>
+  <div id="mapScaleControl">MAPサイズ <input id="mapScale" type="range" min="40" max="160" step="5" value="50"><span id="mapScaleValue">50%</span>　移動残り <span id="moveTimeValue">1.0秒</span></div>
 </div>
 </div>
 
@@ -224,7 +224,8 @@ let jumpShotArmed = false;
 let movementBoostUsed = false;
 const BUNNY_ATTACK_FRAME_MS = 250;
 let cameraFocusX = W / 2, cameraFocusY = H / 2, cameraHoldUntil = 0;
-let moveTimeRemaining = 5;
+const MOVE_TIME_PER_TURN = 1;
+let moveTimeRemaining = MOVE_TIME_PER_TURN;
 const MOVE_SPEED_PX_PER_SECOND = 90;
 let playerFY = 0, enemyFY = 0;
 let playerFVY = 0, enemyFVY = 0;
@@ -459,7 +460,7 @@ function resetGame() {
   if (pendingTurnTimeout) { clearTimeout(pendingTurnTimeout); pendingTurnTimeout = null; }
   buildTerrain(); buildStars(); buildClouds();
   playerHP = MAX_HP; enemyHP = MAX_HP;
-  moveTimeRemaining = 5;
+  moveTimeRemaining = MOVE_TIME_PER_TURN;
   updateMoveTime();
   playerAngle = 0; playerPower = 50;
   playerFacing = 1;
@@ -1131,7 +1132,7 @@ function endShot(hit) {
     turnTransitioning = false;
     turn = turn === 'player' ? 'enemy' : 'player';
     if (turn === 'player') {
-      moveTimeRemaining = 5;
+      moveTimeRemaining = MOVE_TIME_PER_TURN;
       movementBoostUsed = false;
       updateMoveTime();
     }
@@ -1467,7 +1468,7 @@ document.getElementById('kanekaneItemBtn').addEventListener('click', event => {
 });
 document.getElementById('bikeItemBtn').addEventListener('click', () => {
   if (gameOver || firing || turnTransitioning || turn !== 'player' || movementBoostUsed) return;
-  moveTimeRemaining += 5;
+  moveTimeRemaining += MOVE_TIME_PER_TURN;
   movementBoostUsed = true;
   jumpShotArmed = false;
   updateMoveTime();
