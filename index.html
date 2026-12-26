@@ -136,6 +136,7 @@
       <div id="setupOptions">
         <label>プレイヤー<button id="playerSelectBtn" type="button">🐰 うさぎ</button></label>
         <label>敵タンク<button id="enemySelectBtn" type="button">🔵 青</button></label>
+        <label id="difficultyPicker">CPU難易度<button id="difficultyBtn" type="button">🟠 ノーマル</button></label>
       </div>
       <label for="setupMapSize">MAPの大きさ <span id="setupMapValue">50%</span></label>
       <input id="setupMapSize" type="range" min="40" max="160" step="5" value="50">
@@ -304,6 +305,7 @@ let onlineSnapshotTimer = null, onlineSnapshotSeq = 0, lastOnlineSnapshotSeq = -
 let onlineLocalName = 'プレイヤー', onlineHostName = 'プレイヤー', onlineGuestName = '対戦相手';
 let remoteMoveTimer = null, remoteMoveDirection = 0;
 let gameStarted = false, onlineGuestReady = false, onlineGuestConnected = false, onlineLocalReady = false;
+let aiDifficulty = 'normal';
 let impactSerial = 0, lastHeardImpactSerial = 0;
 let onlineClientId = Math.random().toString(36).slice(2);
 let terrainSyncDirty = false;
@@ -737,6 +739,7 @@ function updateSetupUI() {
   const status = document.getElementById('setupStatus');
   const startButton = document.getElementById('startGameBtn');
   const readyButton = document.getElementById('readyBtn');
+  document.getElementById('difficultyPicker').hidden = onlineMode;
   startButton.hidden = onlineMode && onlineRole === 'guest';
   readyButton.hidden = !isOnlineGuest();
   if (!onlineMode) {
@@ -768,7 +771,7 @@ function onlineSnapshot() {
     moveTimeRemaining, enemyMoveTimeRemaining, playerItemsUsed, enemyItemsUsed,
     impactSerial,
     onlineHostName, onlineGuestName,
-    gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale,
+    gameStarted, onlineGuestReady, onlineGuestConnected, terrainScale, aiDifficulty,
     jumpShotArmed, enemyJumpShotArmed, playerCharacter, enemyTankColor,
     protractorSide, protractorUntil,
     shellType: document.getElementById('shellType').value,
@@ -815,6 +818,8 @@ function applyOnlineState(state) {
   onlineGuestReady = !!state.onlineGuestReady;
   onlineGuestConnected = !!state.onlineGuestConnected;
   terrainScale = Number.isFinite(state.terrainScale) ? state.terrainScale : terrainScale;
+  aiDifficulty = state.aiDifficulty === 'easy' ? 'easy' : 'normal';
+  document.getElementById('difficultyBtn').textContent = aiDifficulty === 'easy' ? '🟢 イージー' : '🟠 ノーマル';
   document.getElementById('setupMapSize').value = Math.round(terrainScale * 100);
   document.getElementById('setupMapValue').textContent = Math.round(terrainScale * 100) + '%';
   if ((wasStarted && !gameStarted) || (wasGuestReady && !onlineGuestReady && !gameStarted)) onlineLocalReady = false;
@@ -1168,7 +1173,7 @@ function doAI() {
       pendingTurnTimeout = setTimeout(() => {
         pendingTurnTimeout = null;
         if (gameOver || enemyFalling) { aiThinking = false; return; }
-        const aim = findEnemyAim();
+        const aim = applyDifficultyToAim(findEnemyAim());
         animateEnemyAim(aim.angle, () => {
           const useJump = aim.item === 'jump' && !enemyItemsUsed.jump;
           if (useJump) enemyItemsUsed.jump = true;
@@ -1220,7 +1225,7 @@ function findEnemyAim() {
       const candidate = { angle, power, error: crossingError === null ? 200 : crossingError, item: blocked ? 'jump' : null };
       if (directHit && !blocked) {
         const score = power + Math.abs(angle - enemyAngle) * 0.05;
-        if (!bestDirect || score < bestDirect.score) bestDirect = { ...candidate, score, item: null };
+        if (!bestDirect || score < bestDirect.score) bestDirect = { ...candidate, score, item: null, directHit: true };
       } else if (crossingError !== null) {
         const score = crossingError + power * 0.015;
         if (blocked) {
@@ -1236,6 +1241,15 @@ function findEnemyAim() {
   if (bestBlocked && (!bestClear || bestBlocked.score + 8 < bestClear.score)) return bestBlocked;
   if (bestClear) return bestClear;
   return { angle: 45, power: 70, item: null };
+}
+
+function applyDifficultyToAim(aim) {
+  if (!aim.directHit) return aim;
+  const hitChance = aiDifficulty === 'easy' ? 0.25 : 0.5;
+  if (Math.random() < hitChance) return aim;
+  const offset = 12 + Math.random() * 8;
+  const direction = aim.angle < 18 ? 1 : aim.angle > 66 ? -1 : (Math.random() < 0.5 ? -1 : 1);
+  return { ...aim, angle: Math.max(4, Math.min(80, aim.angle + direction * offset)), item: null, directHit: false };
 }
 
 function animateEnemyAim(targetAngle, onComplete) {
@@ -1988,6 +2002,11 @@ document.getElementById('enemySelectBtn').addEventListener('click', event => {
   enemyTankColor = enemyTankColor === 'red' ? 'blue' : 'red';
   event.currentTarget.textContent = enemyTankColor === 'red' ? '🔴 赤' : '🔵 青';
   markSetupChanged();
+});
+document.getElementById('difficultyBtn').addEventListener('click', event => {
+  if (onlineMode) return;
+  aiDifficulty = aiDifficulty === 'normal' ? 'easy' : 'normal';
+  event.currentTarget.textContent = aiDifficulty === 'easy' ? '🟢 イージー' : '🟠 ノーマル';
 });
 document.getElementById('setupMapSize').addEventListener('input', event => {
   document.getElementById('setupMapValue').textContent = event.target.value + '%';
