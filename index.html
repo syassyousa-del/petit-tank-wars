@@ -395,8 +395,12 @@ function buildTerrainFromImage(sourceImage = IMG_TERRAIN) {
   offscreen.height = H;
   const octx = offscreen.getContext('2d');
   octx.clearRect(0, 0, W, H);
-  const mapWidth = W * terrainScale;
-  const mapHeight = H * terrainScale;
+  const fitScale = Math.min(
+    (W * terrainScale) / sourceImage.naturalWidth,
+    (H * terrainScale) / sourceImage.naturalHeight
+  );
+  const mapWidth = sourceImage.naturalWidth * fitScale;
+  const mapHeight = sourceImage.naturalHeight * fitScale;
   const mapX = (W - mapWidth) / 2;
   const mapY = (H - mapHeight) / 2;
   octx.drawImage(sourceImage, mapX, mapY, mapWidth, mapHeight);
