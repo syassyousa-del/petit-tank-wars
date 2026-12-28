@@ -292,7 +292,10 @@ gameBgmAudio.loop = true;
 gameBgmAudio.volume = 0.35;
 const SVG_CLOUD       = loadImg('images/cloud.svg');
 const SVG_MOON        = loadImg('images/moon.svg');
-let IMG_TERRAIN       = loadImg(getSavedGameMap() || 'images/terrain_log.png?t=' + Date.now());
+const IMG_BUILTIN_LOG = loadImg('images/terrain_log.png?t=' + Date.now());
+const savedGameMap = getSavedGameMap();
+let IMG_TERRAIN       = loadImg(savedGameMap || 'images/terrain_log.png?t=' + Date.now());
+let hasCustomGameMap = !!savedGameMap;
 const IMG_TEXTURE     = loadImg('images/terrain_texture.png');
 let terrainIsLegacyMask = false;
 
@@ -363,7 +366,7 @@ terrainCanvas.height = H;
 const terrainCtx = terrainCanvas.getContext('2d', { willReadFrequently: true });
 let terrainMask = new Uint8Array(W * H);
 let terrainScale = 0.5;
-let mapType = 'log';
+let mapType = hasCustomGameMap ? 'custom' : 'log';
 
 // ============================
 // 地形・シーン生成（PNGの形状をそのまま2D地面に反映）
@@ -386,7 +389,7 @@ function updateTerrainMaskRect(minX, minY, maxX, maxY) {
   }
 }
 
-function buildTerrainFromImage() {
+function buildTerrainFromImage(sourceImage = IMG_TERRAIN) {
   const offscreen = document.createElement('canvas');
   offscreen.width = W;
   offscreen.height = H;
@@ -396,7 +399,7 @@ function buildTerrainFromImage() {
   const mapHeight = H * terrainScale;
   const mapX = (W - mapWidth) / 2;
   const mapY = (H - mapHeight) / 2;
-  octx.drawImage(IMG_TERRAIN, mapX, mapY, mapWidth, mapHeight);
+  octx.drawImage(sourceImage, mapX, mapY, mapWidth, mapHeight);
   const srcImg = octx.getImageData(0, 0, W, H);
   const data = srcImg.data;
 
@@ -417,7 +420,7 @@ function buildTerrainFromImage() {
 
   if (hasTransparency) {
     // 透過PNGの形状・色をそのまま1:1で地面Canvasにコピー
-    terrainCtx.drawImage(IMG_TERRAIN, mapX, mapY, mapWidth, mapHeight);
+    terrainCtx.drawImage(sourceImage, mapX, mapY, mapWidth, mapHeight);
   } else {
     // 旧黒白マスクの場合：黒以外のピクセルだけを2D地面形状として残し、透過空を維持する
     const maskImg = terrainCtx.createImageData(W, H);
@@ -510,9 +513,10 @@ function buildTerrain() {
     buildFallbackFloatingTerrain();
     return;
   }
-  if (IMG_TERRAIN.complete && IMG_TERRAIN.naturalWidth > 0) {
+  const sourceImage = mapType === 'custom' && hasCustomGameMap ? IMG_TERRAIN : IMG_BUILTIN_LOG;
+  if (sourceImage.complete && sourceImage.naturalWidth > 0) {
     try {
-      buildTerrainFromImage();
+      buildTerrainFromImage(sourceImage);
       return;
     } catch (err) {
       console.warn('地形PNG読み取りに失敗したためフォールバック浮島を生成します:', err);
@@ -891,7 +895,13 @@ function updateSetupUI() {
     readyButton.disabled = onlineLocalReady || !onlineGuestConnected;
     readyButton.textContent = onlineLocalReady ? '✓ 準備完了' : '準備完了';
   }
-  document.getElementById('mapSelectBtn').textContent = mapType === 'islands' ? '🏝 浮島' : '🌳 丸太';
+  document.getElementById('mapSelectBtn').textContent = mapTypeLabel(mapType);
+}
+
+function mapTypeLabel(type) {
+  if (type === 'islands') return '🏝 浮島';
+  if (type === 'custom') return '🛠 カスタム';
+  return '🌳 丸太';
 }
 
 function onlineSnapshot() {
@@ -956,8 +966,8 @@ function applyOnlineState(state) {
   onlineGuestReady = !!state.onlineGuestReady;
   onlineGuestConnected = !!state.onlineGuestConnected;
   terrainScale = Number.isFinite(state.terrainScale) ? state.terrainScale : terrainScale;
-  mapType = state.mapType === 'islands' ? 'islands' : 'log';
-  document.getElementById('mapSelectBtn').textContent = mapType === 'islands' ? '🏝 浮島' : '🌳 丸太';
+  mapType = state.mapType === 'islands' || state.mapType === 'custom' ? state.mapType : 'log';
+  document.getElementById('mapSelectBtn').textContent = mapTypeLabel(mapType);
   aiDifficulty = ['easy', 'strong'].includes(state.aiDifficulty) ? state.aiDifficulty : 'normal';
   document.getElementById('difficultyBtn').textContent = difficultyLabel(aiDifficulty);
   document.getElementById('setupMapSize').value = Math.round(terrainScale * 100);
@@ -1069,6 +1079,7 @@ async function startOnlineRoom(role, code) {
   onlineGuestReady = false;
   onlineGuestConnected = false;
   onlineLocalReady = false;
+  mapType = hasCustomGameMap ? 'custom' : 'log';
   const enteredName = document.getElementById('playerNameInput').value.trim().slice(0, 12) || 'プレイヤー';
   onlineLocalName = enteredName;
   if (role === 'host') onlineHostName = onlineLocalName;
@@ -1125,6 +1136,7 @@ async function leaveOnlineRoom(reset = true) {
   onlineGuestReady = false;
   onlineGuestConnected = false;
   onlineLocalReady = false;
+  mapType = hasCustomGameMap ? 'custom' : 'log';
   enemyJumpShotArmed = false;
   document.getElementById('onlinePanel').hidden = true;
   updateOnlineControls();
@@ -2255,7 +2267,9 @@ document.getElementById('enemySelectBtn').addEventListener('click', event => {
 });
 document.getElementById('mapSelectBtn').addEventListener('click', () => {
   if (isOnlineGuest() || gameStarted) return;
-  mapType = mapType === 'log' ? 'islands' : 'log';
+  const choices = hasCustomGameMap ? ['log', 'islands', 'custom'] : ['log', 'islands'];
+  const current = choices.includes(mapType) ? choices.indexOf(mapType) : 0;
+  mapType = choices[(current + 1) % choices.length];
   resetGame();
   markSetupChanged();
   updateSetupUI();
@@ -2280,7 +2294,8 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
   const objectUrl = URL.createObjectURL(file);
   nextTerrain.onload = () => {
     IMG_TERRAIN = nextTerrain;
-    mapType = 'log';
+    hasCustomGameMap = true;
+    mapType = 'custom';
     updateSetupUI();
     resetGame();
     markSetupChanged();
@@ -2297,11 +2312,12 @@ document.getElementById('mapFileInput').addEventListener('change', event => {
 
 window.addEventListener('storage', event => {
   if (event.key !== GAME_MAP_STORAGE_KEY || (onlineMode && onlineRole === 'guest')) return;
+  hasCustomGameMap = !!event.newValue;
   const nextTerrain = new Image();
   nextTerrain.onload = () => {
     const wasStarted = gameStarted;
     IMG_TERRAIN = nextTerrain;
-    mapType = 'log';
+    mapType = hasCustomGameMap ? 'custom' : 'log';
     resetGame();
     gameStarted = wasStarted;
     updateSetupUI();
@@ -2311,7 +2327,7 @@ window.addEventListener('storage', event => {
   nextTerrain.src = event.newValue || 'images/terrain_log.png?t=' + Date.now();
 });
 
-const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, IMG_PLAYER_BUNNY, SVG_BARREL_P, SVG_BARREL_E, IMG_BARREL_ENEMY_BLUE, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_TERRAIN, IMG_TEXTURE];
+const allImages = [SVG_TANK_PLAYER, SVG_TANK_ENEMY, IMG_TANK_ENEMY_BLUE, IMG_PLAYER_BUNNY, SVG_BARREL_P, SVG_BARREL_E, IMG_BARREL_ENEMY_BLUE, IMG_PROJECTILE_HE, IMG_PROJECTILE_AP, SVG_CLOUD, SVG_MOON, IMG_BUILTIN_LOG, IMG_TERRAIN, IMG_TEXTURE];
 let loaded = 0;
 function onImgLoad() { if (++loaded >= allImages.length) { resetGame(); gameLoop(); } }
 allImages.forEach(img => {
