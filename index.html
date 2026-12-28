@@ -763,9 +763,12 @@ function refreshTouchControls() {
 // キー入力 & 横移動（2D段差チェック＋端から落下）
 // ============================
 function movePlayer(dx) {
-  if (playerFalling || moveTimeRemaining <= 0) return;
+  if (playerFalling) return;
+  const direction = Math.sign(dx);
+  if (direction) playerFacing = direction;
+  if (moveTimeRemaining <= 0) return;
   const allowedDistance = Math.min(Math.abs(dx), moveTimeRemaining * MOVE_SPEED_PX_PER_SECOND);
-  const step = Math.sign(dx) * allowedDistance;
+  const step = direction * allowedDistance;
   const nextX = Math.max(20, Math.min(enemyX - 48, playerX + step));
   if (nextX === playerX) return;
   const movedDistance = Math.abs(nextX - playerX);
@@ -773,7 +776,6 @@ function movePlayer(dx) {
   if (nextGround === null) {
     // 地面の端を踏み出した → 空中へ出て落下！
     playerX = nextX;
-    playerFacing = Math.sign(dx);
     moveTimeRemaining = Math.max(0, moveTimeRemaining - movedDistance / MOVE_SPEED_PX_PER_SECOND);
     updateMoveTime();
     playerFalling = true;
@@ -782,7 +784,6 @@ function movePlayer(dx) {
   }
   if (nextGround - playerFY < -11) return; // 急な壁は登れない
   playerX = nextX;
-  playerFacing = Math.sign(dx);
   moveTimeRemaining = Math.max(0, moveTimeRemaining - movedDistance / MOVE_SPEED_PX_PER_SECOND);
   updateMoveTime();
   if (nextGround - playerFY > 11) {
