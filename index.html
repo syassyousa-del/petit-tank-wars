@@ -554,6 +554,45 @@ function findSpawnPoint(preferredX) {
   return { x: preferredX, y: fallbackY !== null ? fallbackY : H * 0.4 };
 }
 
+function findRandomSpawnPair() {
+  const candidates = [];
+  const edge = 36;
+  const probe = 20;
+  for (let x = edge; x <= W - edge; x += 4) {
+    const y = findGroundBelow(x, 0);
+    if (y === null || y > H - 28) continue;
+    const leftY = findGroundBelow(x - probe, 0);
+    const rightY = findGroundBelow(x + probe, 0);
+    if (leftY === null || rightY === null) continue;
+    if (Math.abs(leftY - y) > 16 || Math.abs(rightY - y) > 16) continue;
+    candidates.push({ x, y });
+  }
+
+  const pairs = [];
+  for (let left = 0; left < candidates.length; left++) {
+    for (let right = left + 1; right < candidates.length; right++) {
+      if (candidates[right].x - candidates[left].x >= 140) {
+        pairs.push([candidates[left], candidates[right]]);
+      }
+    }
+  }
+  if (pairs.length) return pairs[Math.floor(Math.random() * pairs.length)];
+
+  // 狭いカスタムMAPでは候補の中から離れた地点を選ぶ。
+  if (candidates.length >= 2) {
+    const first = candidates[Math.floor(Math.random() * candidates.length)];
+    const farthest = candidates.reduce((best, point) =>
+      Math.abs(point.x - first.x) > Math.abs(best.x - first.x) ? point : best, first);
+    return first.x < farthest.x ? [first, farthest] : [farthest, first];
+  }
+
+  const playerFallback = findSpawnPoint(110);
+  const enemyFallback = findSpawnPoint(690);
+  return playerFallback.x <= enemyFallback.x
+    ? [playerFallback, enemyFallback]
+    : [enemyFallback, playerFallback];
+}
+
 // ジャンプ弾の着地点は、画面内にありタンク幅を支えられる地面に限定する。
 function findStableLanding(preferredX, otherTankX) {
   const centerX = Math.max(28, Math.min(W - 28, Math.round(preferredX)));
@@ -622,8 +661,7 @@ function resetGame() {
   enemyJumpShotArmed = false;
   swordSlash = null;
   protractorSide = null; protractorUntil = 0;
-  const pSpawn = findSpawnPoint(110);
-  const eSpawn = findSpawnPoint(690);
+  const [pSpawn, eSpawn] = findRandomSpawnPair();
   playerX = pSpawn.x; playerFY = pSpawn.y;
   enemyX  = eSpawn.x; enemyFY  = eSpawn.y;
   playerFVY = 0; enemyFVY = 0;
